@@ -1,0 +1,5 @@
+{
+  "name": "claude-theme-sonnenuntergang",
+  "owner": { "name": "Yetikrebs78" },
+  "plugins": [{ "name": "sonnenuntergang", "source": "./" }]
+}
