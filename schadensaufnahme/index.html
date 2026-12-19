@@ -84,6 +84,7 @@
   .hint{font-size:12px;color:var(--muted);margin-top:3px}
   input.err{border-color:var(--red)!important;background:#fdf1f0}
   .req{color:var(--red)}
+  .seg.err{outline:2px solid var(--red);outline-offset:3px}
   .hidden{display:none!important}
   #printArea{display:none}
   @media print{
@@ -155,9 +156,9 @@
 
     <div class="card">
       <h2>Abschluss</h2>
-      <div class="yn"><span>Kunde informiert</span><div class="seg" data-yn="kundeInformiert"></div></div>
-      <div class="yn"><span>Kabine weiterhin nutzbar</span><div class="seg" data-yn="kabineNutzbar"></div></div>
-      <div class="yn"><span>Kabine austauschen</span><div class="seg" data-yn="kabineTauschen"></div></div>
+      <div class="yn"><span>Kunde informiert <span class="req">*</span></span><div class="seg" data-yn="kundeInformiert"></div></div>
+      <div class="yn"><span>Kabine weiterhin nutzbar <span class="req">*</span></span><div class="seg" data-yn="kabineNutzbar"></div></div>
+      <div class="yn"><span>Kabine austauschen <span class="req">*</span></span><div class="seg" data-yn="kabineTauschen"></div></div>
     </div>
   </section>
 
@@ -335,7 +336,7 @@ function buildForm(){
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
   box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);markBad(box,f);box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',(f.whys||[]).includes(+b.dataset.why)))}
-function paintYN(){const a=$('#auftragReq');if(a){a.classList.toggle('hidden',cur.ersatzBeauftragt!==true);if(cur.ersatzBeauftragt!==true)$('#auftragDurch').classList.remove('err')}$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
+function paintYN(){$$('[data-yn]').forEach(g=>{if(cur[g.dataset.yn]!=null)g.classList.remove('err')});const a=$('#auftragReq');if(a){a.classList.toggle('hidden',cur.ersatzBeauftragt!==true);if(cur.ersatzBeauftragt!==true)$('#auftragDurch').classList.remove('err')}$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
 function fillForm(r){
   cur=migrate(JSON.parse(JSON.stringify(r)));
   $('#formTitle').textContent=r.id?'Schadensaufnahme bearbeiten':'Neue Schadensaufnahme';
@@ -367,6 +368,10 @@ async function save(){
     const m=missing[0],k=fixMissing(cur.fix[m.id]);$(`[data-fix="${m.id}"]`).scrollIntoView({behavior:'smooth',block:'center'});
     toast(k==='stat'?`${m.t}: Bitte „${FIXL(m)[1]}“ oder „${FIXL(m)[2]}“ wählen (Pflicht)`:`${m.t}: Bitte Grund wählen oder Bemerkung eintragen (Pflicht)`);return}
   if((cur.checks.schloss||[]).length)cur.schlossErsetzt=cur.fix.schloss?.ok??null;
+  const ABS={kundeInformiert:'Kunde informiert',kabineNutzbar:'Kabine weiterhin nutzbar',kabineTauschen:'Kabine austauschen'};
+  const absMiss=Object.keys(ABS).filter(k=>cur[k]==null);
+  if(absMiss.length){absMiss.forEach(k=>$(`[data-yn="${k}"]`).classList.add('err'));$(`[data-yn="${absMiss[0]}"]`).scrollIntoView({behavior:'smooth',block:'center'});
+    toast(`Abschluss: Bitte Ja oder Nein wählen – ${absMiss.map(k=>ABS[k]).join(', ')}`);return}
   if(!cur.id){cur.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);cur.createdAt=new Date().toISOString()}
   cur.updatedAt=new Date().toISOString();
   if(cur.mitarbeiter!==settings.name){settings.name=cur.mitarbeiter;saveSettings()}
