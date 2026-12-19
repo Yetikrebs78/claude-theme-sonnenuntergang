@@ -119,8 +119,9 @@
       <h2 id="formTitle">Neue Schadensaufnahme</h2>
       <label class="f">Lieferschein-Nr. <span class="req">*</span></label>
       <div class="ls" id="lsBoxes"></div>
-      <label class="f">Kabinen-Nr.</label>
+      <label class="f">Kabinen-Nr. <span class="req">*</span></label>
       <div class="ls" id="kabBoxes"></div>
+      <div class="hint" id="idHint">* Lieferschein-Nr. oder Kabinen-Nr. – eins von beiden ist Pflicht.</div>
       <div class="row">
         <div><label class="f">Datum</label><input type="date" id="datum"></div>
         <div><label class="f">Mitarbeiter <span class="req">*</span></label><input type="text" id="mitarbeiter" autocomplete="name">
@@ -277,7 +278,8 @@ function migrate(r){if(!r)return r;if((r.v||1)<2){const w=r.checks?.waschbecken;
   if(r.v<4){const w=r.checks?.waende;if(w){const sides=[0,1].filter(i=>w.includes(i)),use=sides.length?sides:[0],o=[];
     if(w.includes(2))use.forEach(sd=>o.push(sd*2));if(w.includes(3))use.forEach(sd=>o.push(sd*2+1));if(w.includes(4))o.push(4);if(w.includes(5))o.push(5);r.checks.waende=[...new Set(o)].sort((a,b)=>a-b)}r.v=4}
   /* v4 -> v5: "Schloss ersetzt" steckt jetzt im Status der Schloss-Kategorie */
-  if(r.v<5){if((r.checks?.schloss||[]).length&&r.fix?.schloss?.ok==null&&r.schlossErsetzt!=null){r.fix??={};r.fix.schloss={ok:r.schlossErsetzt,why:null}}r.v=5}
+  if(r.v<5){if((r.checks?.schloss||[]).length&&r.fix?.schloss?.ok==null&&r.schlossErsetzt!=null){r.fix??={};r.fix.schloss={ok:r.schlossErsetzt,whys:[]}}r.v=5}
+  if(r.v<6){Object.values(r.fix||{}).forEach(f=>{if(!Array.isArray(f.whys))f.whys=f.why!=null?[f.why]:[];f.why=undefined});r.v=6}
   r.kab??='';r.fix??={};r.kabineTauschen??=null;r.checks??={};r.photos??=[];return r}
 
 /* ================= Speicher (IndexedDB) ================= */
@@ -305,17 +307,19 @@ window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
 function ask(msg){return new Promise(res=>{$('#dlgMsg').textContent=msg;$('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
 const FIXL=s=>s.fix||['Schaden','behoben','nicht behoben'];
-function fixTxt(f,s={}){const [,y,n]=FIXL(s),d=[f?.why!=null?FIXWHY[f.why]:'',f?.note||''].filter(Boolean).join(' – ');return f?.ok===true?y:f?.ok===false?n+(d?` (${d})`:''):''}
+function fixTxt(f,s={}){const [,y,n]=FIXL(s),d=[(f?.whys||[]).slice().sort().map(i=>FIXWHY[i]).join(', '),f?.note||''].filter(Boolean).join(' – ');return f?.ok===true?y:f?.ok===false?n+(d?` (${d})`:''):''}
 const part=it=>it.includes('|')?it.split('|'):[null,it], lab=it=>it.replace('|',' ');
 function itemsTxt(s,idx){const out=[];let last;[...idx].sort((a,b)=>a-b).forEach(i=>{const [g,l]=part(s.items[i]);if(g&&g===last)out[out.length-1]+=', '+l;else out.push(g?`${g} ${l}`:l);last=g});return out.join(s.items.some(x=>x.includes('|'))?'; ':', ')}
 function secLines(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length).map(s=>{const st=fixTxt(r.fix?.[s.id],s);return `${s.t}: ${itemsTxt(s,r.checks[s.id])}${st?' → '+st:''}`})}
 function openCount(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length&&r.fix?.[s.id]?.ok===false).length}
-const lsKab=r=>`LS ${r.ls}${r.kab?' · Kabine '+r.kab:''}`;
+const lsKab=r=>[r.ls&&'LS '+r.ls,r.kab&&'Kabine '+r.kab].filter(Boolean).join(' · ');
+const ident=r=>[r.ls&&'Lieferschein '+r.ls,r.kab&&'Kabine '+r.kab].filter(Boolean).join(' – ');
+function clearIdErr(){$$('#lsBoxes input,#kabBoxes input').forEach(x=>x.classList.remove('err'));const h=$('#idHint');if(h)h.style.color=''}
 function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEach(i=>out.push(`${s.t}: ${lab(s.items[i])}`)));return out}
 
 /* ================= Formular aufbauen ================= */
 let cur=null; // aktueller Datensatz
-function blank(){return {id:null,v:5,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
+function blank(){return {id:null,v:6,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
 
 function buildForm(){
   const boxes=(ls,n)=>{for(let i=0;i<n;i++){const inp=document.createElement('input');inp.inputMode='numeric';inp.maxLength=1;inp.autocomplete='off';
@@ -324,19 +328,20 @@ function buildForm(){
     inp.addEventListener('paste',e=>{e.preventDefault();const t=(e.clipboardData.getData('text')||'').replace(/\s/g,'').slice(0,n);[...ls.children].forEach((b,j)=>b.value=t[j]||'')});
     ls.appendChild(inp)}};
   boxes($('#lsBoxes'),6);boxes($('#kabBoxes'),5);
+  $$('#lsBoxes input,#kabBoxes input').forEach(i=>i.addEventListener('input',clearIdErr));
   $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.h||s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
     return `${g&&g!==pg?`<div class="sub">${esc(g)}</div>`:''}<label class="chk"${g?' style="padding-left:14px"':''}><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(l)}</label>`}).join('')}
     <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>${FIXL(s)[0]}</span><div class="seg"><button type="button" data-ok="1">${FIXL(s)[1]}</button><button type="button" data-ok="0">${FIXL(s)[2]}</button></div></div>
-    <div class="chips hidden"><div class="why">Warum ${FIXL(s)[2]}? <span class="req">* Pflicht</span></div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}
+    <div class="chips hidden"><div class="why">Warum ${FIXL(s)[2]}? <span class="req">* Pflicht, mehrere möglich</span></div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}
     <input type="text" class="note" id="note-${s.id}" data-note="${s.id}" placeholder="Bemerkung (optional)"></div></div></div>`).join('');
   { /* Auftrag & Schloss in die Schloss-Kategorie verschieben */
     const ac=$('#auftragCard'),box=document.createElement('div');box.className='fix';ac.querySelector('h2').remove();box.append(...ac.childNodes);
     $('[data-fix=schloss]').after(box);ac.remove() }
   $$('#sections input[data-s]').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
-  $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{(cur.fix[n.dataset.note]??={ok:false,why:null}).note=n.value}));
-  $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,why:null,note:''};
-    if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.why=null}
-    else{const w=+b.dataset.why;f.why=f.why===w?null:w;if(w===2&&f.why===2&&cur.kabineTauschen==null){cur.kabineTauschen=true;paintYN();toast('„Kabine austauschen“ im Abschluss auf Ja gesetzt')}}
+  $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{(cur.fix[n.dataset.note]??={ok:false,whys:[]}).note=n.value}));
+  $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,whys:[],note:''};f.whys??=[];
+    if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.whys=[]}
+    else{const w=+b.dataset.why,k=f.whys.indexOf(w);if(k<0)f.whys.push(w);else f.whys.splice(k,1);if(w===2&&k<0&&cur.kabineTauschen==null){cur.kabineTauschen=true;paintYN();toast('„Kabine austauschen“ im Abschluss auf Ja gesetzt')}}
     paintFix(id)}));
   $$('[data-yn]').forEach(seg=>{seg.innerHTML='<button type="button" data-v="1">Ja</button><button type="button" data-v="0">Nein</button>';
     seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=seg.dataset.yn,v=b.dataset.v==='1';cur[k]=cur[k]===v?null:v;paintYN()})});
@@ -346,12 +351,12 @@ function buildForm(){
 }
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
-  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.classList.toggle('bad',f.ok===false&&f.why==null&&box.classList.contains('bad'));box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',f.why===+b.dataset.why))}
+  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.classList.toggle('bad',f.ok===false&&!(f.whys||[]).length&&box.classList.contains('bad'));box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',(f.whys||[]).includes(+b.dataset.why)))}
 function paintYN(){$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
 function fillForm(r){
   cur=migrate(JSON.parse(JSON.stringify(r)));
   $('#formTitle').textContent=r.id?'Schadensaufnahme bearbeiten':'Neue Schadensaufnahme';
-  [...$('#lsBoxes').children].forEach((b,i)=>b.value=cur.ls[i]||'');[...$('#kabBoxes').children].forEach((b,i)=>b.value=cur.kab[i]||'');$('#mitarbeiter').classList.remove('err');$('#mitarbeiter').oninput=()=>$('#mitarbeiter').classList.remove('err');
+  [...$('#lsBoxes').children].forEach((b,i)=>b.value=cur.ls[i]||'');[...$('#kabBoxes').children].forEach((b,i)=>b.value=cur.kab[i]||'');clearIdErr();$('#mitarbeiter').classList.remove('err');$('#mitarbeiter').oninput=()=>$('#mitarbeiter').classList.remove('err');
   $('#datum').value=cur.datum||'';$('#mitarbeiter').value=cur.mitarbeiter||'';$('#auftragDurch').value=cur.auftragDurch||'';$('#sonstiges').value=cur.sonstiges||'';$('#fotosErstellt').checked=!!cur.fotosErstellt;
   $$('#sections input[data-s]').forEach(c=>{c.checked=(r.checks[c.dataset.s]||[]).includes(+c.dataset.i);c.parentElement.classList.toggle('on',c.checked)});
   SECTIONS.forEach(s=>paintFix(s.id));paintYN();paintPhotos();sig.load(cur.signature);sigHint();
@@ -402,10 +407,10 @@ async function paintStampPrev(){$('#stampPrev').src=await makeStamp(settings.nam
 /* ================= Speichern / Liste ================= */
 async function save(){
   readForm();
-  if(!cur.ls){toast('Bitte Lieferschein-Nr. eintragen');$('#lsBoxes input').focus();return}
+  if(!cur.ls&&!cur.kab){$$('#lsBoxes input,#kabBoxes input').forEach(i=>i.classList.add('err'));$('#idHint').style.color='var(--red)';$('#lsBoxes input').focus();toast('Bitte Lieferschein-Nr. oder Kabinen-Nr. eintragen (Pflicht)');return}
   if(!cur.mitarbeiter){$('#mitarbeiter').classList.add('err');$('#mitarbeiter').focus();toast('Bitte Mitarbeiter eintragen (Pflichtfeld)');return}
   Object.keys(cur.fix).forEach(k=>{if(!(cur.checks[k]||[]).length)delete cur.fix[k];else if(cur.fix[k].ok!==false)delete cur.fix[k].note});
-  const miss=SECTIONS.find(s=>cur.fix[s.id]?.ok===false&&cur.fix[s.id].why==null);
+  const miss=SECTIONS.find(s=>cur.fix[s.id]?.ok===false&&!(cur.fix[s.id].whys||[]).length);
   if(miss){const box=$(`[data-fix="${miss.id}"]`);box.classList.add('bad');box.scrollIntoView({behavior:'smooth',block:'center'});toast(`${miss.t}: Bitte Grund auswählen (Pflicht)`);return}
   if((cur.checks.schloss||[]).length)cur.schlossErsetzt=cur.fix.schloss?.ok??null;
   if(!cur.signature&&settings.stampAuto)cur.signature=await makeStamp(cur.mitarbeiter,cur.datum);
@@ -457,7 +462,7 @@ function reportText(label){
   if(open)L.push(`⚠ Einsätze mit nicht behobenen Schäden: ${open}`);
   if(notUsable||swap||open)L.push('');
   reportRows.forEach((r,i)=>{
-    L.push(`${i+1}) Lieferschein ${r.ls}${r.kab?` – Kabine ${r.kab}`:''} – ${deDate(r.datum)} – ${r.mitarbeiter}`);
+    L.push(`${i+1}) ${ident(r)} – ${deDate(r.datum)} – ${r.mitarbeiter}`);
     const d=secLines(r);d.forEach(x=>L.push(`   • ${x}`));
     if(r.sonstiges)L.push(`   • Sonstiges: ${r.sonstiges}`);
     if(!d.length&&!r.sonstiges)L.push('   • keine Schäden angekreuzt');
@@ -485,7 +490,7 @@ async function markSent(){const now=new Date().toISOString();for(const r of repo
 function printReport(){
   const label=$('#rPreview')._label;
   const html=`<div class="p-head"><b style="font-size:15pt">${esc(settings.firma)} | Schadensaufnahmen</b><br>${esc(label)} · ${reportRows.length} Einträge</div>`+
-  reportRows.map(r=>{const d=secLines(r);return `<div class="p-rep"><table><tr><td><b>Lieferschein-Nr.: ${esc(r.ls)}</b>${r.kab?`<br>Kabinen-Nr.: <b>${esc(r.kab)}</b>`:''}</td><td>Datum: ${deDate(r.datum)}</td><td>Mitarbeiter: ${esc(r.mitarbeiter)}</td></tr></table>
+  reportRows.map(r=>{const d=secLines(r);return `<div class="p-rep"><table><tr><td>${r.ls?`<b>Lieferschein-Nr.: ${esc(r.ls)}</b>`:''}${r.ls&&r.kab?'<br>':''}${r.kab?`Kabinen-Nr.: <b>${esc(r.kab)}</b>`:''}</td><td>Datum: ${deDate(r.datum)}</td><td>Mitarbeiter: ${esc(r.mitarbeiter)}</td></tr></table>
     <ul style="margin:4px 0 4px 18px;padding:0">${d.map(x=>`<li>${esc(x)}</li>`).join('')||'<li>keine Schäden angekreuzt</li>'}${r.sonstiges?`<li>Sonstiges: ${esc(r.sonstiges)}</li>`:''}</ul>
     <table><tr><td>Kostenpfl. Ersatz beauftragt: <b>${ynTxt(r.ersatzBeauftragt)}</b>${r.auftragDurch?` – durch ${esc(r.auftragDurch)}`:''}</td><td>Schloss ersetzt: <b>${ynTxt(r.schlossErsetzt)}</b></td></tr>
     <tr><td>Kunde informiert: <b>${ynTxt(r.kundeInformiert)}</b></td><td>Kabine weiterhin nutzbar: <b>${ynTxt(r.kabineNutzbar)}</b></td></tr><tr><td>Kabine austauschen: <b>${ynTxt(r.kabineTauschen)}</b></td><td></td></tr></table>
@@ -512,7 +517,7 @@ $('#rMail').onclick=async()=>{if(!needRows())return;let body=$('#rPreview').text
   setTimeout(async()=>{if(await ask('E-Mail verschickt? Dann als gesendet markieren.')){await markSent();renderReport()}},1500)};
 $('#rShare').onclick=async()=>{if(!needRows())return;
   const files=[new File([csv()],fname('csv'),{type:'text/csv'})];
-  reportRows.forEach(r=>r.photos.forEach((p,i)=>files.push(dataURLtoFile(p,`LS${r.ls}_${r.datum}_${i+1}.jpg`))));
+  reportRows.forEach(r=>r.photos.forEach((p,i)=>files.push(dataURLtoFile(p,`${r.ls?'LS'+r.ls:'Kab'+r.kab}_${r.datum}_${i+1}.jpg`))));
   const data={title:subject(),text:$('#rPreview').textContent,files};
   try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data)}else if(navigator.canShare&&navigator.canShare({files:files.slice(0,1),text:data.text})){await navigator.share({title:data.title,text:data.text,files:files.slice(0,1)})}else{download(csv(),fname('csv'),'text/csv;charset=utf-8');toast('Teilen nicht unterstützt – CSV heruntergeladen');return}
     if(await ask('Bericht als gesendet markieren?')){await markSent();renderReport()}}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
