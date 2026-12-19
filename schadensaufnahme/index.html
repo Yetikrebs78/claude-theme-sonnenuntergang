@@ -258,7 +258,7 @@ const SECTIONS = [
   {id:'waschbecken', t:'Handwaschbecken', items:['Fußpumpe defekt','Fußpumpe entwendet','Auslaufhahn undicht','Schläuche','Deckel entwendet','komplett entwendet']},
   {id:'tank', t:'Toilettentank', items:['beschädigt','gebrochen','undicht']},
   {id:'spender', t:'Spender', items:['Desinfektionsspender beschädigt / fehlt','Seifenspender beschädigt / fehlt']},
-  {id:'waende', t:'Kabinenwände', items:['Seitenwand|links','Seitenwand|rechts','Seitenwand|Bohrloch / Brandloch','Seitenwand|beschädigt','Rückwand|Bohrloch / Brandloch','Rückwand|beschädigt']},
+  {id:'waende', t:'Kabinenwände', items:['Seitenwand links|Bohrloch / Brandloch','Seitenwand links|beschädigt','Seitenwand rechts|Bohrloch / Brandloch','Seitenwand rechts|beschädigt','Rückwand|Bohrloch / Brandloch','Rückwand|beschädigt']},
   {id:'tuer', t:'Tür', items:['beschädigt / verzogen','Scharnier herausgerissen','Schließblech beschädigt','Loch / Brandloch','Türrückzugsfeder|gerissen','Türrückzugsfeder|fehlt']},
   {id:'dach', t:'Dach', items:['eingerissen','Teile abgebrochen']},
   {id:'boden', t:'Bodenpalette', items:['beschädigt','gebrochen']},
@@ -269,6 +269,9 @@ const FIXWHY = ['Keine passenden Ersatzteile dabei','Reparatur nicht möglich','
 /* Alte Einträge (v1) auf neues Format bringen: Handwaschbecken "Fußpumpe" -> "Fußpumpe defekt", danach Indizes +1 */
 function migrate(r){if(!r)return r;if((r.v||1)<2){const w=r.checks?.waschbecken;if(w)r.checks.waschbecken=w.map(i=>i===0?0:i+1);r.v=2}
   if(r.v<3){const w=r.checks?.waende;if(w){const m={0:[0,3],1:[1,3],2:[2],3:[5],4:[4]};r.checks.waende=[...new Set(w.flatMap(i=>m[i]||[]))].sort((a,b)=>a-b)}r.v=3}
+  /* v3 -> v4: Seitenwand links/rechts getrennt; ohne Seitenangabe -> links */
+  if(r.v<4){const w=r.checks?.waende;if(w){const sides=[0,1].filter(i=>w.includes(i)),use=sides.length?sides:[0],o=[];
+    if(w.includes(2))use.forEach(sd=>o.push(sd*2));if(w.includes(3))use.forEach(sd=>o.push(sd*2+1));if(w.includes(4))o.push(4);if(w.includes(5))o.push(5);r.checks.waende=[...new Set(o)].sort((a,b)=>a-b)}r.v=4}
   r.kab??='';r.fix??={};r.kabineTauschen??=null;r.checks??={};r.photos??=[];return r}
 
 /* ================= Speicher (IndexedDB) ================= */
@@ -305,7 +308,7 @@ function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEac
 
 /* ================= Formular aufbauen ================= */
 let cur=null; // aktueller Datensatz
-function blank(){return {id:null,v:3,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
+function blank(){return {id:null,v:4,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
 
 function buildForm(){
   const boxes=(ls,n)=>{for(let i=0;i<n;i++){const inp=document.createElement('input');inp.inputMode='numeric';inp.maxLength=1;inp.autocomplete='off';
