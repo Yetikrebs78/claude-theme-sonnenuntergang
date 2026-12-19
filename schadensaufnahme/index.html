@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#24344d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Schadensaufnahme</title>
+<meta name="claude:search" content="Mobiles Formular zur Schadensaufnahme an Toilettenkabinen vor Ort: Lieferschein-Nr., Schäden ankreuzen, Fotos und Unterschrift erfassen. Gespeicherte Einträge lassen sich als Tages-, Wochen- oder Zeitraumbericht per E-Mail, Excel-Datei (CSV) oder druckbarem Bericht weitergeben. Checkliste, Schadensprotokoll, Mängelbericht.">
 <style>
   :root{--navy:#24344d;--navy2:#33496b;--bg:#f2f4f7;--card:#fff;--line:#d7dce3;--text:#1c2430;--muted:#66707e;--red:#b3261e;--green:#1e7a3c;--accent:#2f6fd6}
   *{box-sizing:border-box}
@@ -64,6 +65,8 @@
   .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2430;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
   .toast.show{opacity:1}
+  .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+  .dlg .card{max-width:380px;width:100%}
   .hidden{display:none!important}
   #printArea{display:none}
   @media print{
@@ -167,16 +170,17 @@
         <div><label class="f">Bis</label><input type="date" id="rTo"></div>
       </div>
       <p class="muted" id="rInfo"></p>
+      <p class="muted" id="rMailTo" style="margin-top:-6px"></p>
       <pre class="preview" id="rPreview"></pre>
       <div class="actions">
         <button class="btn" id="rMail">✉️ Per E-Mail</button>
         <button class="btn" id="rShare">📤 Teilen (mit Anhang)</button>
-        <button class="btn sec" id="rPdf">🖨 PDF / Drucken</button>
+        <button class="btn sec" id="rPdf">📄 Bericht mit Fotos</button>
         <button class="btn sec" id="rCsv">📊 Excel (CSV)</button>
         <button class="btn sec" id="rCopy">📋 Text kopieren</button>
         <button class="btn sec" id="rMark">✔︎ Als gesendet markieren</button>
       </div>
-      <p class="muted" style="margin-top:10px">Tipp: „Teilen“ hängt auf dem Handy die Excel-Datei und Fotos direkt an (z.&nbsp;B. an Mail, WhatsApp). „PDF / Drucken“ erstellt einen Bericht mit Fotos und Unterschrift – dort „Als PDF speichern“ wählen.</p>
+      <p class="muted" style="margin-top:10px">Tipp: „Teilen“ hängt auf dem Handy die Excel-Datei und Fotos direkt an (z.&nbsp;B. an Mail, WhatsApp). „Bericht mit Fotos“ speichert eine Datei mit Fotos und Unterschrift – öffnen und „Drucken → Als PDF speichern“ wählen.</p>
     </div>
   </section>
 
@@ -207,6 +211,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="dlg" class="dlg hidden"><div class="card"><p id="dlgMsg" style="margin:0 0 14px;font-weight:600"></p><div class="actions" style="margin:0"><button class="btn sec" id="dlgNo">Abbrechen</button><button class="btn" id="dlgYes">OK</button></div></div></div>
 <div id="printArea"></div>
 
 <script>
@@ -239,8 +244,8 @@ const DB = {
   put(o){return new Promise((res,rej)=>{const r=this.tx('readwrite').put(o);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})},
   del(id){return new Promise(res=>{const r=this.tx('readwrite').delete(id);r.onsuccess=()=>res()})},
 };
-const settings = Object.assign({firma:'WIETO',name:'',mail:'',subject:'Schadensaufnahmen {zeitraum}'}, JSON.parse(localStorage.getItem('sa_settings')||'{}'));
-const saveSettings=()=>localStorage.setItem('sa_settings',JSON.stringify(settings));
+const settings = Object.assign({firma:'WIETO',name:'',mail:'',subject:'Schadensaufnahmen {zeitraum}'}, (()=>{try{return JSON.parse(localStorage.getItem('sa_settings')||'{}')}catch{return{}}})());
+const saveSettings=()=>{try{localStorage.setItem('sa_settings',JSON.stringify(settings))}catch{}};
 
 /* ================= Helfer ================= */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -248,6 +253,9 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const iso=d=>{const z=new Date(d);z.setMinutes(z.getMinutes()-z.getTimezoneOffset());return z.toISOString().slice(0,10)};
 const deDate=s=>s?s.split('-').reverse().join('.'):'';
 const ynTxt=v=>v===true?'Ja':v===false?'Nein':'–';
+const inClaude=!!window.claude;let dl=null;
+window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
+function ask(msg){return new Promise(res=>{$('#dlgMsg').textContent=msg;$('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
 function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEach(i=>out.push(`${s.t}: ${s.items[i]}`)));return out}
 
@@ -325,7 +333,7 @@ async function renderList(){
     </div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sec small" data-edit="${r.id}">Bearbeiten</button><button class="btn danger small" data-del="${r.id}">Löschen</button></div></div>`}).join('')
     :'<p class="muted">Noch keine Einträge.</p>';
   $$('[data-edit]').forEach(b=>b.onclick=()=>{const r=all.find(x=>x.id===b.dataset.edit);fillForm(r);show('form')});
-  $$('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Eintrag wirklich löschen?')){await DB.del(b.dataset.del);renderList();refreshCount()}});
+  $$('[data-del]').forEach(b=>b.onclick=async()=>{if(await ask('Eintrag wirklich löschen?')){await DB.del(b.dataset.del);renderList();refreshCount()}});
 }
 
 /* ================= Bericht ================= */
@@ -343,6 +351,7 @@ async function renderReport(){
   const all=await DB.all();
   reportRows=all.filter(r=>range==='unsent'?!r.sentAt:(r.datum>=f&&r.datum<=l)).sort((a,b)=>a.datum.localeCompare(b.datum)||a.ls.localeCompare(b.ls));
   $('#rInfo').textContent=`${reportRows.length} Schadensaufnahme(n) ${label}`;
+  $('#rMailTo').textContent=settings.mail?`Empfänger: ${settings.mail} – falls sich kein Mailprogramm öffnet: Text kopieren und selbst einfügen.`:'Tipp: E-Mail vom Chef unter ⚙︎ eintragen.';
   $('#rPreview').textContent=reportText(label);
   $('#rPreview')._label=label;
 }
@@ -371,20 +380,24 @@ function csv(){
 }
 const fname=ext=>`Schadensaufnahmen_${iso(new Date())}.${ext}`;
 const subject=()=>settings.subject.replace('{zeitraum}',$('#rPreview')._label||'');
-function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function download(text,name,type){if(dl){try{await dl.save({filename:name,data:text});toast('Datei gespeichert')}catch(e){toast('Download abgebrochen')}return}
+  if(inClaude){toast('Download hier nicht möglich');return}
+  const blob=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function dataURLtoFile(d,n){const [h,b]=d.split(',');const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],n,{type:h.match(/:(.*?);/)[1]})}
 function needRows(){if(!reportRows.length){toast('Keine Einträge im Zeitraum');return false}return true}
 async function markSent(){const now=new Date().toISOString();for(const r of reportRows){r.sentAt=now;await DB.put(r)}}
 function printReport(){
   const label=$('#rPreview')._label;
-  $('#printArea').innerHTML=`<div class="p-head"><b style="font-size:15pt">${esc(settings.firma)} | Schadensaufnahmen</b><br>${esc(label)} · ${reportRows.length} Einträge</div>`+
+  const html=`<div class="p-head"><b style="font-size:15pt">${esc(settings.firma)} | Schadensaufnahmen</b><br>${esc(label)} · ${reportRows.length} Einträge</div>`+
   reportRows.map(r=>{const d=damages(r);return `<div class="p-rep"><table><tr><td><b>Lieferschein-Nr.: ${esc(r.ls)}</b></td><td>Datum: ${deDate(r.datum)}</td><td>Mitarbeiter: ${esc(r.mitarbeiter)}</td></tr></table>
     <ul style="margin:4px 0 4px 18px;padding:0">${d.map(x=>`<li>${esc(x)}</li>`).join('')||'<li>keine Schäden angekreuzt</li>'}${r.sonstiges?`<li>Sonstiges: ${esc(r.sonstiges)}</li>`:''}</ul>
     <table><tr><td>Kostenpfl. Ersatz beauftragt: <b>${ynTxt(r.ersatzBeauftragt)}</b>${r.auftragDurch?` – durch ${esc(r.auftragDurch)}`:''}</td><td>Schloss ersetzt: <b>${ynTxt(r.schlossErsetzt)}</b></td></tr>
     <tr><td>Kunde informiert: <b>${ynTxt(r.kundeInformiert)}</b></td><td>Kabine weiterhin nutzbar: <b>${ynTxt(r.kabineNutzbar)}</b></td></tr></table>
     ${r.photos.length?`<div>${r.photos.map(p=>`<img src="${p}">`).join('')}</div>`:''}
     ${r.signature?`<div>Unterschrift: <img class="p-sig" src="${r.signature}" style="width:auto;height:50px;border:0"></div>`:''}</div>`}).join('');
-  setTimeout(()=>window.print(),300);
+  const css=[...document.styleSheets[0].cssRules].find(x=>x.media&&x.media.mediaText==='print').cssText.replace(/^@media print\s*\{|\}\s*$/g,'').replace(/header,main[^}]*\}/,'').replace(/#printArea\{[^}]*\}/,'');
+  const doc=`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject())}</title><style>body{font:11pt/1.35 Arial,sans-serif;max-width:800px;margin:16px auto;padding:0 12px}${css}</style></head><body>${html}<script>onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`;
+  download(doc,fname('html'),'text/html');
 }
 
 /* ================= Navigation & Events ================= */
@@ -394,28 +407,31 @@ function show(v){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v
   if(v==='form')requestAnimationFrame(()=>sigLoad(cur.signature))}
 $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
 $('#btnSave').onclick=save;
-$('#btnReset').onclick=()=>{if(confirm('Formular leeren?'))fillForm(blank())};
+$('#btnReset').onclick=async()=>{if(await ask('Formular leeren?'))fillForm(blank())};
 $('#search').oninput=renderList;
 $$('#rangeChips button').forEach(b=>b.onclick=()=>{range=b.dataset.r;$$('#rangeChips button').forEach(x=>x.classList.toggle('on',x===b));$('#customRange').classList.toggle('hidden',range!=='custom');renderReport()});
 $('#rFrom').onchange=$('#rTo').onchange=renderReport;
-$('#rMail').onclick=async()=>{if(!needRows())return;let body=$('#rPreview').textContent;if(body.length>1800){navigator.clipboard?.writeText(body);body=body.slice(0,1700)+'\n\n[… gekürzt – vollständiger Text ist in der Zwischenablage, bitte einfügen]'}
+$('#rMail').onclick=async()=>{if(!needRows())return;let body=$('#rPreview').textContent;try{await navigator.clipboard.writeText(body)}catch{}if(body.length>1800){body=body.slice(0,1700)+'\n\n[… gekürzt – vollständiger Text ist in der Zwischenablage, bitte einfügen]'}
   location.href=`mailto:${encodeURIComponent(settings.mail)}?subject=${encodeURIComponent(subject())}&body=${encodeURIComponent(body)}`;
-  setTimeout(async()=>{if(confirm('Bericht als gesendet markieren?')){await markSent();renderReport()}},1500)};
+  setTimeout(async()=>{if(await ask('E-Mail verschickt? Dann als gesendet markieren.')){await markSent();renderReport()}},1500)};
 $('#rShare').onclick=async()=>{if(!needRows())return;
   const files=[new File([csv()],fname('csv'),{type:'text/csv'})];
   reportRows.forEach(r=>r.photos.forEach((p,i)=>files.push(dataURLtoFile(p,`LS${r.ls}_${r.datum}_${i+1}.jpg`))));
   const data={title:subject(),text:$('#rPreview').textContent,files};
-  try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data)}else if(navigator.canShare&&navigator.canShare({files:files.slice(0,1),text:data.text})){await navigator.share({title:data.title,text:data.text,files:files.slice(0,1)})}else{download(files[0].slice(),fname('csv'));toast('Teilen nicht unterstützt – CSV heruntergeladen');return}
-    if(confirm('Bericht als gesendet markieren?')){await markSent();renderReport()}}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
-$('#rCsv').onclick=()=>{if(needRows())download(new Blob([csv()],{type:'text/csv;charset=utf-8'}),fname('csv'))};
+  try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data)}else if(navigator.canShare&&navigator.canShare({files:files.slice(0,1),text:data.text})){await navigator.share({title:data.title,text:data.text,files:files.slice(0,1)})}else{download(csv(),fname('csv'),'text/csv;charset=utf-8');toast('Teilen nicht unterstützt – CSV heruntergeladen');return}
+    if(await ask('Bericht als gesendet markieren?')){await markSent();renderReport()}}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
+$('#rCsv').onclick=()=>{if(needRows())download(csv(),fname('csv'),'text/csv;charset=utf-8')};
 $('#rPdf').onclick=()=>{if(needRows())printReport()};
 $('#rCopy').onclick=async()=>{await navigator.clipboard.writeText($('#rPreview').textContent);toast('Text kopiert')};
 $('#rMark').onclick=async()=>{if(!needRows())return;await markSent();toast('Als gesendet markiert');renderReport()};
 $('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id&&!$('#mitarbeiter').value)$('#mitarbeiter').value=settings.name;toast('Einstellungen gespeichert')};
-$('#bExport').onclick=async()=>download(new Blob([JSON.stringify({settings,reports:await DB.all()})],{type:'application/json'}),fname('json').replace('Schadensaufnahmen','Backup_Schadensaufnahmen'));
+$('#bExport').onclick=async()=>download(JSON.stringify({settings,reports:await DB.all()}),fname('json').replace('Schadensaufnahmen','Backup_Schadensaufnahmen'),'application/json');
 $('#bImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());for(const r of j.reports||[])await DB.put(r);toast(`${(j.reports||[]).length} Einträge importiert`);refreshCount()}catch{toast('Datei ungültig')}};
 
-(async()=>{await DB.open();$('#hdrFirma').textContent=settings.firma;buildForm();fillForm(blank());refreshCount()})();
+if(inClaude)$('#rShare').classList.add('hidden');
+(async()=>{try{await DB.open()}catch{const mem=new Map();Object.assign(DB,{all:async()=>[...mem.values()],put:async o=>{mem.set(o.id,JSON.parse(JSON.stringify(o)))},del:async id=>{mem.delete(id)}});setTimeout(()=>toast('Achtung: Speicher nicht verfügbar – Einträge gehen beim Schließen verloren'),500)}
+$('#hdrFirma').textContent=settings.firma;buildForm();fillForm(blank());refreshCount();
+  const h=window.claude?.hot;if(h){h.snapshot(()=>{readForm();return{cur}});h.ready(d=>{if(d&&d.cur)fillForm(d.cur)})}})();
 </script>
 </body>
 </html>
