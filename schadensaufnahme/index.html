@@ -136,7 +136,7 @@
     <div class="card" id="auftragCard">
       <h2>Auftrag &amp; Schloss</h2>
       <div class="yn"><span>Kostenpflichtiger Ersatz vom Kunden beauftragt</span><div class="seg" data-yn="ersatzBeauftragt"></div></div>
-      <label class="f">Auftrag erteilt durch</label>
+      <label class="f">Auftrag erteilt durch <span class="req hidden" id="auftragReq">* Pflicht bei Ja</span></label>
       <input type="text" id="auftragDurch">
     </div>
 
@@ -343,6 +343,7 @@ function buildForm(){
     const ac=$('#auftragCard'),box=document.createElement('div');box.className='fix';ac.querySelector('h2').remove();box.append(...ac.childNodes);
     $('[data-fix=schloss]').after(box);ac.remove() }
   $$('#sections input[data-s]').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
+  $('#auftragDurch').addEventListener('input',e=>e.target.classList.remove('err'));
   $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{const f=cur.fix[n.dataset.note]??={ok:false,whys:[]};f.note=n.value;markBad(n.closest('[data-fix]'),f)}));
   $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,whys:[],note:''};f.whys??=[];
     if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.whys=[]}
@@ -357,7 +358,7 @@ function buildForm(){
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
   box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);markBad(box,f);box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',(f.whys||[]).includes(+b.dataset.why)))}
-function paintYN(){$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
+function paintYN(){const a=$('#auftragReq');if(a){a.classList.toggle('hidden',cur.ersatzBeauftragt!==true);if(cur.ersatzBeauftragt!==true)$('#auftragDurch').classList.remove('err')}$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
 function fillForm(r){
   cur=migrate(JSON.parse(JSON.stringify(r)));
   $('#formTitle').textContent=r.id?'Schadensaufnahme bearbeiten':'Neue Schadensaufnahme';
@@ -415,6 +416,7 @@ async function save(){
   if(!cur.ls&&!cur.kab){$$('#lsBoxes input,#kabBoxes input').forEach(i=>i.classList.add('err'));$('#idHint').style.color='var(--red)';$('#lsBoxes input').focus();toast('Bitte Lieferschein-Nr. oder Kabinen-Nr. eintragen (Pflicht)');return}
   if(!cur.mitarbeiter){$('#mitarbeiter').classList.add('err');$('#mitarbeiter').focus();toast('Bitte Mitarbeiter eintragen (Pflichtfeld)');return}
   Object.keys(cur.fix).forEach(k=>{if(!(cur.checks[k]||[]).length)delete cur.fix[k];else if(cur.fix[k].ok!==false)delete cur.fix[k].note});
+  if(cur.ersatzBeauftragt===true&&!cur.auftragDurch){const a=$('#auftragDurch');a.classList.add('err');a.scrollIntoView({behavior:'smooth',block:'center'});a.focus({preventScroll:true});toast('Bitte „Auftrag erteilt durch“ eintragen (Pflicht bei Ersatz beauftragt: Ja)');return}
   const missing=SECTIONS.filter(s=>(cur.checks[s.id]||[]).length&&fixMissing(cur.fix[s.id]));
   if(missing.length){markBad.force=true;missing.forEach(s=>markBad($(`[data-fix="${s.id}"]`),cur.fix[s.id]));markBad.force=false;
     const m=missing[0],k=fixMissing(cur.fix[m.id]);$(`[data-fix="${m.id}"]`).scrollIntoView({behavior:'smooth',block:'center'});
