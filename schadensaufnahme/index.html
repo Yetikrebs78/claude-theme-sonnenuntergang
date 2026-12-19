@@ -9,7 +9,8 @@
 <meta name="claude:search" content="Mobiles Formular zur Schadensaufnahme an Toilettenkabinen vor Ort: Lieferschein-Nr., Schäden ankreuzen, Fotos und Unterschrift erfassen. Gespeicherte Einträge lassen sich als Tages-, Wochen- oder Zeitraumbericht per E-Mail, Excel-Datei (CSV) oder druckbarem Bericht weitergeben. Checkliste, Schadensprotokoll, Mängelbericht.">
 <style>
   :root{--navy:#24344d;--navy2:#33496b;--bg:#f2f4f7;--card:#fff;--line:#d7dce3;--text:#1c2430;--muted:#66707e;--red:#b3261e;--green:#1e7a3c;--accent:#2f6fd6}
-  :root{color-scheme:light}
+  :root,:root[data-theme],html{color-scheme:light!important}
+  input,textarea,select{color-scheme:light;background-color:#fff;color:var(--text)!important}
   *{box-sizing:border-box}
   input,textarea,select,button{color:var(--text)}
   ::placeholder{color:#8a93a0;opacity:1}
@@ -42,7 +43,7 @@
   .seg button.ja{background:var(--green);color:#fff}
   .seg button.nein{background:var(--red);color:#fff}
   .ls{display:flex;gap:6px}
-  .ls input{width:44px;height:52px;text-align:center;font-size:22px;font-weight:700;padding:0;border:1.5px solid #9aa3b0;border-radius:6px}
+  .ls input{background:#fff;color:#1c2430;width:44px;height:52px;text-align:center;font-size:22px;font-weight:700;padding:0;border:1.5px solid #9aa3b0;border-radius:6px}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:700;background:var(--navy);color:#fff;cursor:pointer}
   .btn.sec{background:#e6e9ee;color:var(--text)}
   .btn.danger{background:#fbe9e8;color:var(--red)}
@@ -76,7 +77,8 @@
   .fix .chips{display:grid;gap:6px}
   .fix .chips button{font-size:14px;padding:10px 12px;text-align:left;border-radius:8px;border-color:#9aa3b0}
   .fix .chips button.on{background:var(--red);border-color:var(--red);color:#fff}
-  .fix.bad .chips{outline:2px solid var(--red);outline-offset:4px;border-radius:8px}
+  .fix.bad.nostat .seg{outline:2px solid var(--red);outline-offset:3px}
+  .fix.bad.noreason .chips{outline:2px solid var(--red);outline-offset:4px;border-radius:8px}
   .note{margin-top:2px}
   .why{font-size:13px;font-weight:700;color:var(--red);margin:2px 0 6px}
   .sub{font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 0 4px}
@@ -307,6 +309,9 @@ window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
 function ask(msg){return new Promise(res=>{$('#dlgMsg').textContent=msg;$('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
 const FIXL=s=>s.fix||['Schaden','behoben','nicht behoben'];
+/* fehlt: 'stat' = weder behoben noch nicht behoben, 'reason' = nicht behoben ohne Grund und ohne Bemerkung */
+const fixMissing=f=>f?.ok==null?'stat':f.ok===false&&!(f.whys||[]).length&&!(f.note||'').trim()?'reason':'';
+function markBad(box,f){const m=fixMissing(f);if(!box.classList.contains('bad')&&!markBad.force)return;box.classList.toggle('bad',!!m);box.classList.toggle('nostat',m==='stat');box.classList.toggle('noreason',m==='reason')}
 function fixTxt(f,s={}){const [,y,n]=FIXL(s),d=[(f?.whys||[]).slice().sort().map(i=>FIXWHY[i]).join(', '),f?.note||''].filter(Boolean).join(' – ');return f?.ok===true?y:f?.ok===false?n+(d?` (${d})`:''):''}
 const part=it=>it.includes('|')?it.split('|'):[null,it], lab=it=>it.replace('|',' ');
 function itemsTxt(s,idx){const out=[];let last;[...idx].sort((a,b)=>a-b).forEach(i=>{const [g,l]=part(s.items[i]);if(g&&g===last)out[out.length-1]+=', '+l;else out.push(g?`${g} ${l}`:l);last=g});return out.join(s.items.some(x=>x.includes('|'))?'; ':', ')}
@@ -331,14 +336,14 @@ function buildForm(){
   $$('#lsBoxes input,#kabBoxes input').forEach(i=>i.addEventListener('input',clearIdErr));
   $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.h||s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
     return `${g&&g!==pg?`<div class="sub">${esc(g)}</div>`:''}<label class="chk"${g?' style="padding-left:14px"':''}><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(l)}</label>`}).join('')}
-    <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>${FIXL(s)[0]}</span><div class="seg"><button type="button" data-ok="1">${FIXL(s)[1]}</button><button type="button" data-ok="0">${FIXL(s)[2]}</button></div></div>
-    <div class="chips hidden"><div class="why">Warum ${FIXL(s)[2]}? <span class="req">* Pflicht, mehrere möglich</span></div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}
-    <input type="text" class="note" id="note-${s.id}" data-note="${s.id}" placeholder="Bemerkung (optional)"></div></div></div>`).join('');
+    <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>${FIXL(s)[0]} <span class="req">*</span></span><div class="seg"><button type="button" data-ok="1">${FIXL(s)[1]}</button><button type="button" data-ok="0">${FIXL(s)[2]}</button></div></div>
+    <div class="chips hidden"><div class="why">Warum ${FIXL(s)[2]}? <span class="req">* Pflicht: Grund und/oder Bemerkung, mehrere möglich</span></div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}
+    <input type="text" class="note" id="note-${s.id}" data-note="${s.id}" placeholder="Bemerkung (reicht auch allein)"></div></div></div>`).join('');
   { /* Auftrag & Schloss in die Schloss-Kategorie verschieben */
     const ac=$('#auftragCard'),box=document.createElement('div');box.className='fix';ac.querySelector('h2').remove();box.append(...ac.childNodes);
     $('[data-fix=schloss]').after(box);ac.remove() }
   $$('#sections input[data-s]').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
-  $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{(cur.fix[n.dataset.note]??={ok:false,whys:[]}).note=n.value}));
+  $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{const f=cur.fix[n.dataset.note]??={ok:false,whys:[]};f.note=n.value;markBad(n.closest('[data-fix]'),f)}));
   $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,whys:[],note:''};f.whys??=[];
     if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.whys=[]}
     else{const w=+b.dataset.why,k=f.whys.indexOf(w);if(k<0)f.whys.push(w);else f.whys.splice(k,1);if(w===2&&k<0&&cur.kabineTauschen==null){cur.kabineTauschen=true;paintYN();toast('„Kabine austauschen“ im Abschluss auf Ja gesetzt')}}
@@ -351,7 +356,7 @@ function buildForm(){
 }
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
-  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.classList.toggle('bad',f.ok===false&&!(f.whys||[]).length&&box.classList.contains('bad'));box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',(f.whys||[]).includes(+b.dataset.why)))}
+  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);markBad(box,f);box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',(f.whys||[]).includes(+b.dataset.why)))}
 function paintYN(){$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
 function fillForm(r){
   cur=migrate(JSON.parse(JSON.stringify(r)));
@@ -410,8 +415,10 @@ async function save(){
   if(!cur.ls&&!cur.kab){$$('#lsBoxes input,#kabBoxes input').forEach(i=>i.classList.add('err'));$('#idHint').style.color='var(--red)';$('#lsBoxes input').focus();toast('Bitte Lieferschein-Nr. oder Kabinen-Nr. eintragen (Pflicht)');return}
   if(!cur.mitarbeiter){$('#mitarbeiter').classList.add('err');$('#mitarbeiter').focus();toast('Bitte Mitarbeiter eintragen (Pflichtfeld)');return}
   Object.keys(cur.fix).forEach(k=>{if(!(cur.checks[k]||[]).length)delete cur.fix[k];else if(cur.fix[k].ok!==false)delete cur.fix[k].note});
-  const miss=SECTIONS.find(s=>cur.fix[s.id]?.ok===false&&!(cur.fix[s.id].whys||[]).length);
-  if(miss){const box=$(`[data-fix="${miss.id}"]`);box.classList.add('bad');box.scrollIntoView({behavior:'smooth',block:'center'});toast(`${miss.t}: Bitte Grund auswählen (Pflicht)`);return}
+  const missing=SECTIONS.filter(s=>(cur.checks[s.id]||[]).length&&fixMissing(cur.fix[s.id]));
+  if(missing.length){markBad.force=true;missing.forEach(s=>markBad($(`[data-fix="${s.id}"]`),cur.fix[s.id]));markBad.force=false;
+    const m=missing[0],k=fixMissing(cur.fix[m.id]);$(`[data-fix="${m.id}"]`).scrollIntoView({behavior:'smooth',block:'center'});
+    toast(k==='stat'?`${m.t}: Bitte „${FIXL(m)[1]}“ oder „${FIXL(m)[2]}“ wählen (Pflicht)`:`${m.t}: Bitte Grund wählen oder Bemerkung eintragen (Pflicht)`);return}
   if((cur.checks.schloss||[]).length)cur.schlossErsetzt=cur.fix.schloss?.ok??null;
   if(!cur.signature&&settings.stampAuto)cur.signature=await makeStamp(cur.mitarbeiter,cur.datum);
   if(!cur.id){cur.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);cur.createdAt=new Date().toISOString()}
