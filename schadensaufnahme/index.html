@@ -73,6 +73,8 @@
   .fix .chips{display:grid;gap:6px}
   .fix .chips button{font-size:14px;padding:10px 12px;text-align:left;border-radius:8px;border-color:#9aa3b0}
   .fix .chips button.on{background:var(--red);border-color:var(--red);color:#fff}
+  .fix.bad .chips{outline:2px solid var(--red);outline-offset:4px;border-radius:8px}
+  .note{margin-top:2px}
   .why{font-size:13px;font-weight:700;color:var(--red);margin:2px 0 6px}
   .sub{font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 0 4px}
   .hint{font-size:12px;color:var(--muted);margin-top:3px}
@@ -130,7 +132,6 @@
       <div class="yn"><span>Kostenpflichtiger Ersatz vom Kunden beauftragt</span><div class="seg" data-yn="ersatzBeauftragt"></div></div>
       <label class="f">Auftrag erteilt durch</label>
       <input type="text" id="auftragDurch">
-      <div class="yn" style="margin-top:8px"><span>Schloss ersetzt</span><div class="seg" data-yn="schlossErsetzt"></div></div>
     </div>
 
     <div class="card">
@@ -263,7 +264,7 @@ const SECTIONS = [
   {id:'dach', t:'Dach', items:['eingerissen','Teile abgebrochen']},
   {id:'boden', t:'Bodenpalette', items:['beschädigt','gebrochen']},
   {id:'led', t:'LED-Beleuchtung', items:['entwendet','zerstört']},
-  {id:'schloss', t:'Vorhänge- / Zahlenschloss', h:'Vorhänge- / Zahlenschloss &amp; Auftrag', items:['entwendet / fehlt','zerstört','unbrauchbar']},
+  {id:'schloss', t:'Vorhänge- / Zahlenschloss', fix:['Schloss','ersetzt','nicht ersetzt'], items:['entwendet / fehlt','zerstört','unbrauchbar']},
 ];
 const FIXWHY = ['Keine passenden Ersatzteile dabei','Reparatur nicht möglich','Kabine austauschen'];
 /* Alte Einträge (v1) auf neues Format bringen: Handwaschbecken "Fußpumpe" -> "Fußpumpe defekt", danach Indizes +1 */
@@ -272,6 +273,8 @@ function migrate(r){if(!r)return r;if((r.v||1)<2){const w=r.checks?.waschbecken;
   /* v3 -> v4: Seitenwand links/rechts getrennt; ohne Seitenangabe -> links */
   if(r.v<4){const w=r.checks?.waende;if(w){const sides=[0,1].filter(i=>w.includes(i)),use=sides.length?sides:[0],o=[];
     if(w.includes(2))use.forEach(sd=>o.push(sd*2));if(w.includes(3))use.forEach(sd=>o.push(sd*2+1));if(w.includes(4))o.push(4);if(w.includes(5))o.push(5);r.checks.waende=[...new Set(o)].sort((a,b)=>a-b)}r.v=4}
+  /* v4 -> v5: "Schloss ersetzt" steckt jetzt im Status der Schloss-Kategorie */
+  if(r.v<5){if((r.checks?.schloss||[]).length&&r.fix?.schloss?.ok==null&&r.schlossErsetzt!=null){r.fix??={};r.fix.schloss={ok:r.schlossErsetzt,why:null}}r.v=5}
   r.kab??='';r.fix??={};r.kabineTauschen??=null;r.checks??={};r.photos??=[];return r}
 
 /* ================= Speicher (IndexedDB) ================= */
@@ -298,17 +301,18 @@ const inClaude=!!window.claude;let dl=null;
 window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
 function ask(msg){return new Promise(res=>{$('#dlgMsg').textContent=msg;$('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
-function fixTxt(f){return f?.ok===true?'behoben':f?.ok===false?'nicht behoben'+(f.why!=null?` (${FIXWHY[f.why]})`:''):''}
+const FIXL=s=>s.fix||['Schaden','behoben','nicht behoben'];
+function fixTxt(f,s={}){const [,y,n]=FIXL(s),d=[f?.why!=null?FIXWHY[f.why]:'',f?.note||''].filter(Boolean).join(' – ');return f?.ok===true?y:f?.ok===false?n+(d?` (${d})`:''):''}
 const part=it=>it.includes('|')?it.split('|'):[null,it], lab=it=>it.replace('|',' ');
 function itemsTxt(s,idx){const out=[];let last;[...idx].sort((a,b)=>a-b).forEach(i=>{const [g,l]=part(s.items[i]);if(g&&g===last)out[out.length-1]+=', '+l;else out.push(g?`${g} ${l}`:l);last=g});return out.join(s.items.some(x=>x.includes('|'))?'; ':', ')}
-function secLines(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length).map(s=>{const st=fixTxt(r.fix?.[s.id]);return `${s.t}: ${itemsTxt(s,r.checks[s.id])}${st?' → '+st:''}`})}
+function secLines(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length).map(s=>{const st=fixTxt(r.fix?.[s.id],s);return `${s.t}: ${itemsTxt(s,r.checks[s.id])}${st?' → '+st:''}`})}
 function openCount(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length&&r.fix?.[s.id]?.ok===false).length}
 const lsKab=r=>`LS ${r.ls}${r.kab?' · Kabine '+r.kab:''}`;
 function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEach(i=>out.push(`${s.t}: ${lab(s.items[i])}`)));return out}
 
 /* ================= Formular aufbauen ================= */
 let cur=null; // aktueller Datensatz
-function blank(){return {id:null,v:4,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
+function blank(){return {id:null,v:5,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
 
 function buildForm(){
   const boxes=(ls,n)=>{for(let i=0;i<n;i++){const inp=document.createElement('input');inp.inputMode='numeric';inp.maxLength=1;inp.autocomplete='off';
@@ -319,13 +323,15 @@ function buildForm(){
   boxes($('#lsBoxes'),6);boxes($('#kabBoxes'),5);
   $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.h||s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
     return `${g&&g!==pg?`<div class="sub">${esc(g)}</div>`:''}<label class="chk"${g?' style="padding-left:14px"':''}><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(l)}</label>`}).join('')}
-    <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>Schaden</span><div class="seg"><button type="button" data-ok="1">behoben</button><button type="button" data-ok="0">nicht behoben</button></div></div>
-    <div class="chips hidden"><div class="why">Warum nicht behoben?</div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}</div></div></div>`).join('');
+    <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>${FIXL(s)[0]}</span><div class="seg"><button type="button" data-ok="1">${FIXL(s)[1]}</button><button type="button" data-ok="0">${FIXL(s)[2]}</button></div></div>
+    <div class="chips hidden"><div class="why">Warum ${FIXL(s)[2]}? <span class="req">* Pflicht</span></div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}
+    <input type="text" class="note" id="note-${s.id}" data-note="${s.id}" placeholder="Bemerkung (optional)"></div></div></div>`).join('');
   { /* Auftrag & Schloss in die Schloss-Kategorie verschieben */
     const ac=$('#auftragCard'),box=document.createElement('div');box.className='fix';ac.querySelector('h2').remove();box.append(...ac.childNodes);
     $('[data-fix=schloss]').after(box);ac.remove() }
   $$('#sections input[data-s]').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
-  $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,why:null};
+  $$('[data-note]').forEach(n=>n.addEventListener('input',()=>{(cur.fix[n.dataset.note]??={ok:false,why:null}).note=n.value}));
+  $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,why:null,note:''};
     if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.why=null}
     else{const w=+b.dataset.why;f.why=f.why===w?null:w;if(w===2&&f.why===2&&cur.kabineTauschen==null){cur.kabineTauschen=true;paintYN();toast('„Kabine austauschen“ im Abschluss auf Ja gesetzt')}}
     paintFix(id)}));
@@ -337,7 +343,7 @@ function buildForm(){
 }
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
-  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',f.why===+b.dataset.why))}
+  box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.classList.toggle('bad',f.ok===false&&f.why==null&&box.classList.contains('bad'));box.querySelector('.note').value=f.note||'';box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',f.why===+b.dataset.why))}
 function paintYN(){$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
 function fillForm(r){
   cur=migrate(JSON.parse(JSON.stringify(r)));
@@ -395,7 +401,10 @@ async function save(){
   readForm();
   if(!cur.ls){toast('Bitte Lieferschein-Nr. eintragen');$('#lsBoxes input').focus();return}
   if(!cur.mitarbeiter){$('#mitarbeiter').classList.add('err');$('#mitarbeiter').focus();toast('Bitte Mitarbeiter eintragen (Pflichtfeld)');return}
-  Object.keys(cur.fix).forEach(k=>{if(!(cur.checks[k]||[]).length)delete cur.fix[k]});
+  Object.keys(cur.fix).forEach(k=>{if(!(cur.checks[k]||[]).length)delete cur.fix[k];else if(cur.fix[k].ok!==false)delete cur.fix[k].note});
+  const miss=SECTIONS.find(s=>cur.fix[s.id]?.ok===false&&cur.fix[s.id].why==null);
+  if(miss){const box=$(`[data-fix="${miss.id}"]`);box.classList.add('bad');box.scrollIntoView({behavior:'smooth',block:'center'});toast(`${miss.t}: Bitte Grund auswählen (Pflicht)`);return}
+  if((cur.checks.schloss||[]).length)cur.schlossErsetzt=cur.fix.schloss?.ok??null;
   if(!cur.signature&&settings.stampAuto)cur.signature=await makeStamp(cur.mitarbeiter,cur.datum);
   if(!cur.id){cur.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);cur.createdAt=new Date().toISOString()}
   cur.updatedAt=new Date().toISOString();
@@ -449,7 +458,7 @@ function reportText(label){
     const d=secLines(r);d.forEach(x=>L.push(`   • ${x}`));
     if(r.sonstiges)L.push(`   • Sonstiges: ${r.sonstiges}`);
     if(!d.length&&!r.sonstiges)L.push('   • keine Schäden angekreuzt');
-    L.push(`   Ersatz beauftragt: ${ynTxt(r.ersatzBeauftragt)}${r.auftragDurch?` (durch ${r.auftragDurch})`:''} | Schloss ersetzt: ${ynTxt(r.schlossErsetzt)}`);
+    L.push(`   Ersatz beauftragt: ${ynTxt(r.ersatzBeauftragt)}${r.auftragDurch?` (durch ${r.auftragDurch})`:''}${!(r.checks.schloss||[]).length&&r.schlossErsetzt!=null?` | Schloss ersetzt: ${ynTxt(r.schlossErsetzt)}`:''}`);
     L.push(`   Kunde informiert: ${ynTxt(r.kundeInformiert)} | Kabine nutzbar: ${ynTxt(r.kabineNutzbar)} | Kabine austauschen: ${ynTxt(r.kabineTauschen)} | Fotos: ${r.fotosErstellt?'Ja':'Nein'}${r.photos.length?` (${r.photos.length})`:''}`);
     L.push('');
   });
@@ -459,7 +468,7 @@ function reportText(label){
 function csv(){
   const head=['Lieferschein-Nr.','Kabinen-Nr.','Datum','Mitarbeiter',...SECTIONS.flatMap(s=>s.items.map(i=>`${s.t}: ${lab(i)}`)),...SECTIONS.map(s=>`Status ${s.t}`),'Kostenpfl. Ersatz beauftragt','Auftrag erteilt durch','Schloss ersetzt','Sonstige Beschädigung / Arbeit','Fotos erstellt','Anzahl Fotos','Kunde informiert','Kabine weiterhin nutzbar','Kabine austauschen','Unterschrift/Stempel vorhanden'];
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-  const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id]):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen),r.signature?'Ja':'Nein']);
+  const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id],s):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen),r.signature?'Ja':'Nein']);
   return '\uFEFF'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
 }
 const fname=ext=>`Schadensaufnahmen_${iso(new Date())}.${ext}`;
