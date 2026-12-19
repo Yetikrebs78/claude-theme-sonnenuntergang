@@ -34,7 +34,7 @@
   .yn:first-child{border-top:0}
   .yn span{font-weight:600;font-size:15px}
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
-  .seg button{border:0;background:#fff;padding:9px 16px;font:inherit;font-weight:600;color:var(--muted)}
+  .seg button{border:0;background:#fff;color:var(--muted);padding:9px 16px;font:inherit;font-weight:600;color:var(--muted)}
   .seg button+button{border-left:1px solid var(--line)}
   .seg button.ja{background:var(--green);color:#fff}
   .seg button.nein{background:var(--red);color:#fff}
@@ -59,7 +59,7 @@
   .tag.red{background:#fbe9e8;color:var(--red)}
   .muted{color:var(--muted);font-size:14px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-  .chips button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600}
+  .chips button{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600}
   .chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
   pre.preview{white-space:pre-wrap;background:#f7f8fa;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:340px;overflow:auto}
   .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -70,7 +70,11 @@
   .fix{margin-top:8px;padding-top:10px;border-top:1px dashed var(--line)}
   .fix .yn{border:0;padding:0 0 8px}
   .fix .chips{margin:0}
-  .fix .chips button{font-size:13px;padding:7px 11px}
+  .fix .chips{display:grid;gap:6px}
+  .fix .chips button{font-size:14px;padding:10px 12px;text-align:left;border-radius:8px;border-color:#9aa3b0}
+  .fix .chips button.on{background:var(--red);border-color:var(--red);color:#fff}
+  .why{font-size:13px;font-weight:700;color:var(--red);margin:2px 0 6px}
+  .sub{font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 0 4px}
   .hint{font-size:12px;color:var(--muted);margin-top:3px}
   input.err{border-color:var(--red)!important;background:#fdf1f0}
   .req{color:var(--red)}
@@ -251,11 +255,11 @@ const SECTIONS = [
   {id:'sitz', t:'Toilettensitz / Deckel', items:['beschädigt / zerstört','entwendet','WC-Brille / Deckel abgerissen']},
   {id:'papier', t:'Toilettenpapierhalter', items:['beschädigt / abgerissen','entwendet','Stange fehlt']},
   {id:'urinal', t:'Urinal', items:['beschädigt','Urinalschlauch abgerissen']},
-  {id:'waschbecken', t:'Handwaschbecken', items:['Fußpumpe defekt','Fußpumpe entwendet','Auslaufhahn','Schläuche','Deckel entwendet','komplett entwendet']},
+  {id:'waschbecken', t:'Handwaschbecken', items:['Fußpumpe defekt','Fußpumpe entwendet','Auslaufhahn undicht','Schläuche','Deckel entwendet','komplett entwendet']},
   {id:'tank', t:'Toilettentank', items:['beschädigt','gebrochen','undicht']},
   {id:'spender', t:'Spender', items:['Desinfektionsspender beschädigt / fehlt','Seifenspender beschädigt / fehlt']},
-  {id:'waende', t:'Kabinenwände', items:['Seitenwand links beschädigt','Seitenwand rechts beschädigt','Seitenwand: Bohrloch / Brandloch festgestellt','Rückwand beschädigt','Rückwand: Bohrloch / Brandloch festgestellt']},
-  {id:'tuer', t:'Tür', items:['beschädigt / verzogen','Scharnier herausgerissen','Schließblech beschädigt','Loch / Brandloch','Türrückzugsband/-feder gerissen','Türrückzugsband/-feder fehlt']},
+  {id:'waende', t:'Kabinenwände', items:['Seitenwand|links','Seitenwand|rechts','Seitenwand|Bohrloch / Brandloch','Seitenwand|beschädigt','Rückwand|Bohrloch / Brandloch','Rückwand|beschädigt']},
+  {id:'tuer', t:'Tür', items:['beschädigt / verzogen','Scharnier herausgerissen','Schließblech beschädigt','Loch / Brandloch','Türrückzugsfeder|gerissen','Türrückzugsfeder|fehlt']},
   {id:'dach', t:'Dach', items:['eingerissen','Teile abgebrochen']},
   {id:'boden', t:'Bodenpalette', items:['beschädigt','gebrochen']},
   {id:'led', t:'LED-Beleuchtung', items:['entwendet','zerstört']},
@@ -264,6 +268,7 @@ const SECTIONS = [
 const FIXWHY = ['Keine passenden Ersatzteile dabei','Reparatur nicht möglich','Kabine austauschen'];
 /* Alte Einträge (v1) auf neues Format bringen: Handwaschbecken "Fußpumpe" -> "Fußpumpe defekt", danach Indizes +1 */
 function migrate(r){if(!r)return r;if((r.v||1)<2){const w=r.checks?.waschbecken;if(w)r.checks.waschbecken=w.map(i=>i===0?0:i+1);r.v=2}
+  if(r.v<3){const w=r.checks?.waende;if(w){const m={0:[0,3],1:[1,3],2:[2],3:[5],4:[4]};r.checks.waende=[...new Set(w.flatMap(i=>m[i]||[]))].sort((a,b)=>a-b)}r.v=3}
   r.kab??='';r.fix??={};r.kabineTauschen??=null;r.checks??={};r.photos??=[];return r}
 
 /* ================= Speicher (IndexedDB) ================= */
@@ -291,14 +296,16 @@ window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
 function ask(msg){return new Promise(res=>{$('#dlgMsg').textContent=msg;$('#dlg').classList.remove('hidden');const done=v=>{$('#dlg').classList.add('hidden');res(v)};$('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false)})}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
 function fixTxt(f){return f?.ok===true?'behoben':f?.ok===false?'nicht behoben'+(f.why!=null?` (${FIXWHY[f.why]})`:''):''}
-function secLines(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length).map(s=>{const st=fixTxt(r.fix?.[s.id]);return `${s.t}: ${r.checks[s.id].map(i=>s.items[i]).join(', ')}${st?' → '+st:''}`})}
+const part=it=>it.includes('|')?it.split('|'):[null,it], lab=it=>it.replace('|',' ');
+function itemsTxt(s,idx){const out=[];let last;[...idx].sort((a,b)=>a-b).forEach(i=>{const [g,l]=part(s.items[i]);if(g&&g===last)out[out.length-1]+=', '+l;else out.push(g?`${g} ${l}`:l);last=g});return out.join(s.items.some(x=>x.includes('|'))?'; ':', ')}
+function secLines(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length).map(s=>{const st=fixTxt(r.fix?.[s.id]);return `${s.t}: ${itemsTxt(s,r.checks[s.id])}${st?' → '+st:''}`})}
 function openCount(r){return SECTIONS.filter(s=>(r.checks[s.id]||[]).length&&r.fix?.[s.id]?.ok===false).length}
 const lsKab=r=>`LS ${r.ls}${r.kab?' · Kabine '+r.kab:''}`;
-function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEach(i=>out.push(`${s.t}: ${s.items[i]}`)));return out}
+function damages(r){const out=[];SECTIONS.forEach(s=>(r.checks[s.id]||[]).forEach(i=>out.push(`${s.t}: ${lab(s.items[i])}`)));return out}
 
 /* ================= Formular aufbauen ================= */
 let cur=null; // aktueller Datensatz
-function blank(){return {id:null,v:2,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
+function blank(){return {id:null,v:3,ls:'',kab:'',fix:{},kabineTauschen:null,datum:iso(new Date()),mitarbeiter:settings.name,checks:{},ersatzBeauftragt:null,auftragDurch:'',schlossErsetzt:null,sonstiges:'',photos:[],fotosErstellt:false,kundeInformiert:null,kabineNutzbar:null,signature:null,sentAt:null}}
 
 function buildForm(){
   const boxes=(ls,n)=>{for(let i=0;i<n;i++){const inp=document.createElement('input');inp.inputMode='numeric';inp.maxLength=1;inp.autocomplete='off';
@@ -307,10 +314,10 @@ function buildForm(){
     inp.addEventListener('paste',e=>{e.preventDefault();const t=(e.clipboardData.getData('text')||'').replace(/\s/g,'').slice(0,n);[...ls.children].forEach((b,j)=>b.value=t[j]||'')});
     ls.appendChild(inp)}};
   boxes($('#lsBoxes'),6);boxes($('#kabBoxes'),5);
-  $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.t}</h3>${s.items.map((it,i)=>
-    `<label class="chk"><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(it)}</label>`).join('')}
+  $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
+    return `${g&&g!==pg?`<div class="sub">${esc(g)}</div>`:''}<label class="chk"${g?' style="padding-left:14px"':''}><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(l)}</label>`}).join('')}
     <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>Schaden</span><div class="seg"><button type="button" data-ok="1">behoben</button><button type="button" data-ok="0">nicht behoben</button></div></div>
-    <div class="chips hidden">${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}</div></div></div>`).join('');
+    <div class="chips hidden"><div class="why">Warum nicht behoben?</div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}</div></div></div>`).join('');
   $$('#sections input').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
   $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,why:null};
     if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.why=null}
@@ -444,7 +451,7 @@ function reportText(label){
   return L.join('\n');
 }
 function csv(){
-  const head=['Lieferschein-Nr.','Kabinen-Nr.','Datum','Mitarbeiter',...SECTIONS.flatMap(s=>s.items.map(i=>`${s.t}: ${i}`)),...SECTIONS.map(s=>`Status ${s.t}`),'Kostenpfl. Ersatz beauftragt','Auftrag erteilt durch','Schloss ersetzt','Sonstige Beschädigung / Arbeit','Fotos erstellt','Anzahl Fotos','Kunde informiert','Kabine weiterhin nutzbar','Kabine austauschen','Unterschrift/Stempel vorhanden'];
+  const head=['Lieferschein-Nr.','Kabinen-Nr.','Datum','Mitarbeiter',...SECTIONS.flatMap(s=>s.items.map(i=>`${s.t}: ${lab(i)}`)),...SECTIONS.map(s=>`Status ${s.t}`),'Kostenpfl. Ersatz beauftragt','Auftrag erteilt durch','Schloss ersetzt','Sonstige Beschädigung / Arbeit','Fotos erstellt','Anzahl Fotos','Kunde informiert','Kabine weiterhin nutzbar','Kabine austauschen','Unterschrift/Stempel vorhanden'];
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
   const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id]):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen),r.signature?'Ja':'Nein']);
   return '\uFEFF'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
