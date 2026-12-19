@@ -54,7 +54,6 @@
   .photos div{position:relative}
   .photos img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
   .photos button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--red);color:#fff;font-weight:700;line-height:1}
-  canvas#sig{width:100%;height:150px;border:1px dashed #9aa3b0;border-radius:8px;background:#fff;touch-action:none;display:block}
   .item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid #eef0f3}
   .item:first-child{border-top:0}
   .item b{font-size:16px}
@@ -85,8 +84,6 @@
   .hint{font-size:12px;color:var(--muted);margin-top:3px}
   input.err{border-color:var(--red)!important;background:#fdf1f0}
   .req{color:var(--red)}
-  #stampPrev{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px;display:block}
-  canvas#stampSig{width:100%;height:150px;border:1px dashed #9aa3b0;border-radius:8px;background:#fff;touch-action:none;display:block}
   .hidden{display:none!important}
   #printArea{display:none}
   @media print{
@@ -161,13 +158,6 @@
       <div class="yn"><span>Kunde informiert</span><div class="seg" data-yn="kundeInformiert"></div></div>
       <div class="yn"><span>Kabine weiterhin nutzbar</span><div class="seg" data-yn="kabineNutzbar"></div></div>
       <div class="yn"><span>Kabine austauschen</span><div class="seg" data-yn="kabineTauschen"></div></div>
-      <label class="f">Unterschrift / Stempel Mitarbeiter</label>
-      <canvas id="sig"></canvas>
-      <div class="hint" id="sigHint"></div>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
-        <button class="btn small" id="stampUse">Stempel einsetzen</button>
-        <button class="btn sec small" id="sigClear">Löschen</button>
-      </div>
     </div>
   </section>
 
@@ -221,19 +211,6 @@
       <label class="f">E-Mail Chef</label><input type="email" id="sMail" placeholder="chef@firma.de">
       <label class="f">Betreff-Vorlage</label><input type="text" id="sSubject">
       <button class="btn" style="margin-top:12px" id="sSave">Speichern</button>
-    </div>
-    <div class="card">
-      <h2>Digitaler Stempel</h2>
-      <p class="muted" style="margin-top:0">Der Stempel zeigt Firma, Mitarbeiter, Datum und Uhrzeit. Ihre Unterschrift zeichnen Sie hier einmal. Sie erscheint nur im Stempel, wenn im Formular Ihr Name steht.</p>
-      <label class="f">Meine Unterschrift für den Stempel (<span id="stampOwnerLbl"></span>)</label>
-      <canvas id="stampSig"></canvas>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
-        <button class="btn small" id="stampSave">Unterschrift speichern</button>
-        <button class="btn sec small" id="stampClear">Löschen</button>
-      </div>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" id="stampAuto"> Stempel beim Speichern automatisch einsetzen, wenn nicht unterschrieben</label>
-      <label class="f">Vorschau</label>
-      <img id="stampPrev" alt="Vorschau des Stempels">
     </div>
     <div class="card">
       <h2>Datensicherung</h2>
@@ -295,7 +272,8 @@ const DB = {
   put(o){return new Promise((res,rej)=>{const r=this.tx('readwrite').put(o);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})},
   del(id){return new Promise(res=>{const r=this.tx('readwrite').delete(id);r.onsuccess=()=>res()})},
 };
-const settings = Object.assign({firma:'WIETO',name:'',mail:'',subject:'Schadensaufnahmen {zeitraum}',stampSig:null,stampOwner:'',stampAuto:true}, (()=>{try{return JSON.parse(localStorage.getItem('sa_settings')||'{}')}catch{return{}}})());
+const settings = Object.assign({firma:'WIETO',name:'',mail:'',subject:'Schadensaufnahmen {zeitraum}'}, (()=>{try{return JSON.parse(localStorage.getItem('sa_settings')||'{}')}catch{return{}}})());
+['stampSig','stampOwner','stampAuto'].forEach(k=>{if(k in settings){delete settings[k];try{localStorage.setItem('sa_settings',JSON.stringify(settings))}catch{}}});
 const saveSettings=()=>{try{localStorage.setItem('sa_settings',JSON.stringify(settings))}catch{}};
 
 /* ================= Helfer ================= */
@@ -353,7 +331,6 @@ function buildForm(){
     seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=seg.dataset.yn,v=b.dataset.v==='1';cur[k]=cur[k]===v?null:v;paintYN()})});
   $('#camIn').onchange=e=>addPhotos(e.target.files);
   $('#galIn').onchange=e=>addPhotos(e.target.files);
-  initSig();
 }
 function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
@@ -365,50 +342,18 @@ function fillForm(r){
   [...$('#lsBoxes').children].forEach((b,i)=>b.value=cur.ls[i]||'');[...$('#kabBoxes').children].forEach((b,i)=>b.value=cur.kab[i]||'');clearIdErr();$('#mitarbeiter').classList.remove('err');$('#mitarbeiter').oninput=()=>$('#mitarbeiter').classList.remove('err');
   $('#datum').value=cur.datum||'';$('#mitarbeiter').value=cur.mitarbeiter||'';$('#auftragDurch').value=cur.auftragDurch||'';$('#sonstiges').value=cur.sonstiges||'';$('#fotosErstellt').checked=!!cur.fotosErstellt;
   $$('#sections input[data-s]').forEach(c=>{c.checked=(r.checks[c.dataset.s]||[]).includes(+c.dataset.i);c.parentElement.classList.toggle('on',c.checked)});
-  SECTIONS.forEach(s=>paintFix(s.id));paintYN();paintPhotos();sig.load(cur.signature);sigHint();
+  SECTIONS.forEach(s=>paintFix(s.id));paintYN();paintPhotos();
 }
 function readForm(){
   cur.ls=[...$('#lsBoxes').children].map(b=>b.value||'').join('').trim();cur.kab=[...$('#kabBoxes').children].map(b=>b.value||'').join('').trim();
   cur.datum=$('#datum').value;cur.mitarbeiter=$('#mitarbeiter').value.trim();cur.auftragDurch=$('#auftragDurch').value.trim();cur.sonstiges=$('#sonstiges').value.trim();cur.fotosErstellt=$('#fotosErstellt').checked;
   cur.checks={};$$('#sections input[data-s]:checked').forEach(c=>(cur.checks[c.dataset.s]??=[]).push(+c.dataset.i));
-  cur.signature=sig.dirty?$('#sig').toDataURL('image/png'):cur.signature;
 }
 
 /* ---- Fotos (verkleinert) ---- */
 function addPhotos(files){[...files].forEach(f=>{const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{const m=1280,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);cur.photos.push(c.toDataURL('image/jpeg',.72));cur.fotosErstellt=true;$('#fotosErstellt').checked=true;URL.revokeObjectURL(url);paintPhotos()};img.src=url})}
 function paintPhotos(){$('#photoList').innerHTML=cur.photos.map((p,i)=>`<div><img src="${p}"><button data-i="${i}">×</button></div>`).join('');
   $$('#photoList button').forEach(b=>b.onclick=()=>{cur.photos.splice(+b.dataset.i,1);paintPhotos()})}
-
-/* ---- Unterschrift ---- */
-function makePad(c){let drawing=false,ctx;const p={dirty:false,
-    load(data){c.width=(c.clientWidth||350)*2;c.height=300;ctx=c.getContext('2d');ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#14213d';p.dirty=false;
-      if(data){const i=new Image();i.onload=()=>{const k=Math.min(c.width/i.width,c.height/i.height),w=i.width*k,h=i.height*k;ctx.drawImage(i,(c.width-w)/2,(c.height-h)/2,w,h)};i.src=data}}};
-  const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
-  c.addEventListener('pointerdown',e=>{drawing=true;c.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...pos(e))});
-  c.addEventListener('pointermove',e=>{if(!drawing)return;ctx.lineTo(...pos(e));ctx.stroke();p.dirty=true});
-  c.addEventListener('pointerup',()=>drawing=false);
-  return p}
-let sig,stampPad;
-function initSig(){sig=makePad($('#sig'));stampPad=makePad($('#stampSig'));
-  $('#sigClear').onclick=()=>{sig.load(null);cur.signature=null};
-  $('#stampUse').onclick=async()=>{readForm();if(!cur.mitarbeiter){$('#mitarbeiter').classList.add('err');toast('Bitte zuerst Mitarbeiter eintragen');return}
-    cur.signature=await makeStamp(cur.mitarbeiter,cur.datum);sig.load(cur.signature)};
-}
-const sameName=(a,b)=>!!a&&!!b&&a.trim().toLowerCase()===b.trim().toLowerCase();
-function sigHint(){$('#sigHint').textContent=settings.stampAuto?'Nicht unterschrieben? Beim Speichern wird automatisch der Stempel eingesetzt.':'Mit dem Finger unterschreiben oder Stempel einsetzen.'}
-/* Digitaler Stempel als Bild */
-function makeStamp(name,datum){return new Promise(res=>{const c=document.createElement('canvas');c.width=700;c.height=300;const x=c.getContext('2d'),blue='#1d4ea0';
-  const t=new Date();const when=`${deDate(datum||iso(t))}, ${t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`;
-  const fin=img=>{x.fillStyle='#fff';x.fillRect(0,0,700,300);x.strokeStyle=blue;x.lineWidth=6;x.beginPath();x.roundRect(10,10,680,280,22);x.stroke();x.lineWidth=2;x.beginPath();x.roundRect(24,24,652,252,14);x.stroke();
-    x.fillStyle=blue;x.textAlign='center';x.font='bold 34px Arial,sans-serif';x.fillText(settings.firma.toUpperCase(),350,72);
-    x.font='16px Arial,sans-serif';x.fillText('SCHADENSAUFNAHME · GEPRÜFT',350,98);
-    x.beginPath();x.moveTo(60,112);x.lineTo(640,112);x.stroke();
-    if(img){const k=Math.min(420/img.width,100/img.height);x.globalAlpha=.95;x.drawImage(img,350-img.width*k/2,114,img.width*k,img.height*k);x.globalAlpha=1}
-    x.fillStyle=blue;x.font='bold 30px Arial,sans-serif';x.fillText(name,350,img?238:190);
-    x.font='18px Arial,sans-serif';x.fillText(when,350,img?264:236);
-    res(c.toDataURL('image/png'))};
-  if(settings.stampSig&&sameName(name,settings.stampOwner)){const i=new Image();i.onload=()=>fin(i);i.onerror=()=>fin(null);i.src=settings.stampSig}else fin(null)})}
-async function paintStampPrev(){$('#stampPrev').src=await makeStamp(settings.name||'Max Mustermann')}
 
 /* ================= Speichern / Liste ================= */
 async function save(){
@@ -422,7 +367,6 @@ async function save(){
     const m=missing[0],k=fixMissing(cur.fix[m.id]);$(`[data-fix="${m.id}"]`).scrollIntoView({behavior:'smooth',block:'center'});
     toast(k==='stat'?`${m.t}: Bitte „${FIXL(m)[1]}“ oder „${FIXL(m)[2]}“ wählen (Pflicht)`:`${m.t}: Bitte Grund wählen oder Bemerkung eintragen (Pflicht)`);return}
   if((cur.checks.schloss||[]).length)cur.schlossErsetzt=cur.fix.schloss?.ok??null;
-  if(!cur.signature&&settings.stampAuto)cur.signature=await makeStamp(cur.mitarbeiter,cur.datum);
   if(!cur.id){cur.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);cur.createdAt=new Date().toISOString()}
   cur.updatedAt=new Date().toISOString();
   if(cur.mitarbeiter!==settings.name){settings.name=cur.mitarbeiter;saveSettings()}
@@ -483,9 +427,9 @@ function reportText(label){
   return L.join('\n');
 }
 function csv(){
-  const head=['Lieferschein-Nr.','Kabinen-Nr.','Datum','Mitarbeiter',...SECTIONS.flatMap(s=>s.items.map(i=>`${s.t}: ${lab(i)}`)),...SECTIONS.map(s=>`Status ${s.t}`),'Kostenpfl. Ersatz beauftragt','Auftrag erteilt durch','Schloss ersetzt','Sonstige Beschädigung / Arbeit','Fotos erstellt','Anzahl Fotos','Kunde informiert','Kabine weiterhin nutzbar','Kabine austauschen','Unterschrift/Stempel vorhanden'];
+  const head=['Lieferschein-Nr.','Kabinen-Nr.','Datum','Mitarbeiter',...SECTIONS.flatMap(s=>s.items.map(i=>`${s.t}: ${lab(i)}`)),...SECTIONS.map(s=>`Status ${s.t}`),'Kostenpfl. Ersatz beauftragt','Auftrag erteilt durch','Schloss ersetzt','Sonstige Beschädigung / Arbeit','Fotos erstellt','Anzahl Fotos','Kunde informiert','Kabine weiterhin nutzbar','Kabine austauschen'];
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-  const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id],s):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen),r.signature?'Ja':'Nein']);
+  const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id],s):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen)]);
   return '\uFEFF'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
 }
 const fname=ext=>`Schadensaufnahmen_${iso(new Date())}.${ext}`;
@@ -504,7 +448,7 @@ function printReport(){
     <table><tr><td>Kostenpfl. Ersatz beauftragt: <b>${ynTxt(r.ersatzBeauftragt)}</b>${r.auftragDurch?` – durch ${esc(r.auftragDurch)}`:''}</td><td>Schloss ersetzt: <b>${ynTxt(r.schlossErsetzt)}</b></td></tr>
     <tr><td>Kunde informiert: <b>${ynTxt(r.kundeInformiert)}</b></td><td>Kabine weiterhin nutzbar: <b>${ynTxt(r.kabineNutzbar)}</b></td></tr><tr><td>Kabine austauschen: <b>${ynTxt(r.kabineTauschen)}</b></td><td></td></tr></table>
     ${r.photos.length?`<div>${r.photos.map(p=>`<img src="${p}">`).join('')}</div>`:''}
-    ${r.signature?`<div>Unterschrift / Stempel:<br><img class="p-sig" src="${r.signature}" style="width:auto;height:90px;border:0"></div>`:''}</div>`}).join('');
+    ${r.signature?`<div>Unterschrift:<br><img class="p-sig" src="${r.signature}" style="width:auto;height:90px;border:0"></div>`:''}</div>`}).join('');
   const css=[...document.styleSheets[0].cssRules].find(x=>x.media&&x.media.mediaText==='print').cssText.replace(/^@media print\s*\{|\}\s*$/g,'').replace(/header,main[^}]*\}/,'').replace(/#printArea\{[^}]*\}/,'');
   const doc=`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject())}</title><style>body{font:11pt/1.35 Arial,sans-serif;max-width:800px;margin:16px auto;padding:0 12px}${css}</style></head><body>${html}<script>onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`;
   download(doc,fname('html'),'text/html');
@@ -513,8 +457,8 @@ function printReport(){
 /* ================= Navigation & Events ================= */
 function show(v){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));['form','list','report','settings'].forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#formBar').classList.toggle('hidden',v!=='form');window.scrollTo(0,0);
-  if(v==='list')renderList();if(v==='report')renderReport();if(v==='settings'){$('#sFirma').value=settings.firma;$('#sName').value=settings.name;$('#sMail').value=settings.mail;$('#sSubject').value=settings.subject;$('#stampAuto').checked=settings.stampAuto;$('#stampOwnerLbl').textContent=settings.stampOwner||settings.name||'Name unter Mitarbeiter eintragen';requestAnimationFrame(()=>stampPad.load(settings.stampSig));paintStampPrev()}
-  if(v==='form'){if(!cur.id&&!$('#mitarbeiter').value)$('#mitarbeiter').value=settings.name;requestAnimationFrame(()=>{sig.load(cur.signature);sigHint()})}}
+  if(v==='list')renderList();if(v==='report')renderReport();if(v==='settings'){$('#sFirma').value=settings.firma;$('#sName').value=settings.name;$('#sMail').value=settings.mail;$('#sSubject').value=settings.subject}
+  if(v==='form'){if(!cur.id&&!$('#mitarbeiter').value)$('#mitarbeiter').value=settings.name;}}
 $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
 $('#btnSave').onclick=save;
 $('#btnReset').onclick=async()=>{if(await ask('Formular leeren?'))fillForm(blank())};
@@ -534,11 +478,7 @@ $('#rCsv').onclick=()=>{if(needRows())download(csv(),fname('csv'),'text/csv;char
 $('#rPdf').onclick=()=>{if(needRows())printReport()};
 $('#rCopy').onclick=async()=>{await navigator.clipboard.writeText($('#rPreview').textContent);toast('Text kopiert')};
 $('#rMark').onclick=async()=>{if(!needRows())return;await markSent();toast('Als gesendet markiert');renderReport()};
-$('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id)$('#mitarbeiter').value=settings.name;paintStampPrev();toast('Einstellungen gespeichert')};
-$('#stampAuto').onchange=e=>{settings.stampAuto=e.target.checked;saveSettings();sigHint()};
-$('#stampSave').onclick=()=>{settings.name=$('#sName').value.trim()||settings.name;if(!settings.name){toast('Bitte zuerst Mitarbeiter-Namen eintragen');return}if(!stampPad.dirty&&!settings.stampSig){toast('Bitte zuerst unterschreiben');return}
-  if(stampPad.dirty)settings.stampSig=$('#stampSig').toDataURL('image/png');settings.stampOwner=settings.name;saveSettings();$('#stampOwnerLbl').textContent=settings.stampOwner;stampPad.dirty=false;paintStampPrev();toast('Unterschrift für Stempel gespeichert')};
-$('#stampClear').onclick=()=>{stampPad.load(null);settings.stampSig=null;saveSettings();paintStampPrev()};
+$('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id)$('#mitarbeiter').value=settings.name;toast('Einstellungen gespeichert')};
 $('#bExport').onclick=async()=>download(JSON.stringify({settings,reports:await DB.all()}),fname('json').replace('Schadensaufnahmen','Backup_Schadensaufnahmen'),'application/json');
 $('#bImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());for(const r of j.reports||[])await DB.put(migrate(r));toast(`${(j.reports||[]).length} Einträge importiert`);refreshCount()}catch{toast('Datei ungültig')}};
 
