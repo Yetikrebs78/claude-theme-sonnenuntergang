@@ -125,7 +125,7 @@
 
     <div class="grid" id="sections"></div>
 
-    <div class="card">
+    <div class="card" id="auftragCard">
       <h2>Auftrag &amp; Schloss</h2>
       <div class="yn"><span>Kostenpflichtiger Ersatz vom Kunden beauftragt</span><div class="seg" data-yn="ersatzBeauftragt"></div></div>
       <label class="f">Auftrag erteilt durch</label>
@@ -263,7 +263,7 @@ const SECTIONS = [
   {id:'dach', t:'Dach', items:['eingerissen','Teile abgebrochen']},
   {id:'boden', t:'Bodenpalette', items:['beschädigt','gebrochen']},
   {id:'led', t:'LED-Beleuchtung', items:['entwendet','zerstört']},
-  {id:'schloss', t:'Vorhänge- / Zahlenschloss', items:['entwendet / fehlt','zerstört','unbrauchbar']},
+  {id:'schloss', t:'Vorhänge- / Zahlenschloss', h:'Vorhänge- / Zahlenschloss &amp; Auftrag', items:['entwendet / fehlt','zerstört','unbrauchbar']},
 ];
 const FIXWHY = ['Keine passenden Ersatzteile dabei','Reparatur nicht möglich','Kabine austauschen'];
 /* Alte Einträge (v1) auf neues Format bringen: Handwaschbecken "Fußpumpe" -> "Fußpumpe defekt", danach Indizes +1 */
@@ -317,11 +317,14 @@ function buildForm(){
     inp.addEventListener('paste',e=>{e.preventDefault();const t=(e.clipboardData.getData('text')||'').replace(/\s/g,'').slice(0,n);[...ls.children].forEach((b,j)=>b.value=t[j]||'')});
     ls.appendChild(inp)}};
   boxes($('#lsBoxes'),6);boxes($('#kabBoxes'),5);
-  $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
+  $('#sections').innerHTML=SECTIONS.map(s=>`<div class="card sec"><h3>${s.h||s.t}</h3>${s.items.map((it,i)=>{const [g,l]=part(it),pg=i?part(s.items[i-1])[0]:null;
     return `${g&&g!==pg?`<div class="sub">${esc(g)}</div>`:''}<label class="chk"${g?' style="padding-left:14px"':''}><input type="checkbox" data-s="${s.id}" data-i="${i}"> ${esc(l)}</label>`}).join('')}
     <div class="fix hidden" data-fix="${s.id}"><div class="yn"><span>Schaden</span><div class="seg"><button type="button" data-ok="1">behoben</button><button type="button" data-ok="0">nicht behoben</button></div></div>
     <div class="chips hidden"><div class="why">Warum nicht behoben?</div>${FIXWHY.map((w,i)=>`<button type="button" data-why="${i}">${w}</button>`).join('')}</div></div></div>`).join('');
-  $$('#sections input').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
+  { /* Auftrag & Schloss in die Schloss-Kategorie verschieben */
+    const ac=$('#auftragCard'),box=document.createElement('div');box.className='fix';ac.querySelector('h2').remove();box.append(...ac.childNodes);
+    $('[data-fix=schloss]').after(box);ac.remove() }
+  $$('#sections input[data-s]').forEach(c=>c.addEventListener('change',()=>{c.parentElement.classList.toggle('on',c.checked);paintFix(c.dataset.s)}));
   $$('[data-fix]').forEach(box=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=box.dataset.fix,f=cur.fix[id]??={ok:null,why:null};
     if(b.dataset.ok){const v=b.dataset.ok==='1';f.ok=f.ok===v?null:v;if(f.ok!==false)f.why=null}
     else{const w=+b.dataset.why;f.why=f.why===w?null:w;if(w===2&&f.why===2&&cur.kabineTauschen==null){cur.kabineTauschen=true;paintYN();toast('„Kabine austauschen“ im Abschluss auf Ja gesetzt')}}
@@ -332,7 +335,7 @@ function buildForm(){
   $('#galIn').onchange=e=>addPhotos(e.target.files);
   initSig();
 }
-function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
+function paintFix(id){const box=$(`[data-fix="${id}"]`),any=$$(`#sections input[data-s][data-s="${id}"]:checked`).length,f=cur.fix[id]||{};box.classList.toggle('hidden',!any);
   const [y,n]=box.querySelectorAll('[data-ok]');y.className=f.ok===true?'ja':'';n.className=f.ok===false?'nein':'';
   box.querySelector('.chips').classList.toggle('hidden',f.ok!==false);box.querySelectorAll('[data-why]').forEach(b=>b.classList.toggle('on',f.why===+b.dataset.why))}
 function paintYN(){$$('[data-yn]').forEach(seg=>{const v=cur[seg.dataset.yn];const [j,n]=seg.children;j.className=v===true?'ja':'';n.className=v===false?'nein':''})}
@@ -341,13 +344,13 @@ function fillForm(r){
   $('#formTitle').textContent=r.id?'Schadensaufnahme bearbeiten':'Neue Schadensaufnahme';
   [...$('#lsBoxes').children].forEach((b,i)=>b.value=cur.ls[i]||'');[...$('#kabBoxes').children].forEach((b,i)=>b.value=cur.kab[i]||'');$('#mitarbeiter').classList.remove('err');$('#mitarbeiter').oninput=()=>$('#mitarbeiter').classList.remove('err');
   $('#datum').value=cur.datum||'';$('#mitarbeiter').value=cur.mitarbeiter||'';$('#auftragDurch').value=cur.auftragDurch||'';$('#sonstiges').value=cur.sonstiges||'';$('#fotosErstellt').checked=!!cur.fotosErstellt;
-  $$('#sections input').forEach(c=>{c.checked=(r.checks[c.dataset.s]||[]).includes(+c.dataset.i);c.parentElement.classList.toggle('on',c.checked)});
+  $$('#sections input[data-s]').forEach(c=>{c.checked=(r.checks[c.dataset.s]||[]).includes(+c.dataset.i);c.parentElement.classList.toggle('on',c.checked)});
   SECTIONS.forEach(s=>paintFix(s.id));paintYN();paintPhotos();sig.load(cur.signature);sigHint();
 }
 function readForm(){
   cur.ls=[...$('#lsBoxes').children].map(b=>b.value||'').join('').trim();cur.kab=[...$('#kabBoxes').children].map(b=>b.value||'').join('').trim();
   cur.datum=$('#datum').value;cur.mitarbeiter=$('#mitarbeiter').value.trim();cur.auftragDurch=$('#auftragDurch').value.trim();cur.sonstiges=$('#sonstiges').value.trim();cur.fotosErstellt=$('#fotosErstellt').checked;
-  cur.checks={};$$('#sections input:checked').forEach(c=>(cur.checks[c.dataset.s]??=[]).push(+c.dataset.i));
+  cur.checks={};$$('#sections input[data-s]:checked').forEach(c=>(cur.checks[c.dataset.s]??=[]).push(+c.dataset.i));
   cur.signature=sig.dirty?$('#sig').toDataURL('image/png'):cur.signature;
 }
 
