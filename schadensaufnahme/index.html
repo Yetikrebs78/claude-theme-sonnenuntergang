@@ -178,31 +178,36 @@
     <div class="card">
       <h2>Bericht an den Chef</h2>
       <div class="chips" id="rangeChips">
-        <button data-r="today" class="on">Heute</button>
+        <button data-r="unsent" class="on">Noch nicht gesendet</button>
+        <button data-r="today">Heute</button>
         <button data-r="yesterday">Gestern</button>
         <button data-r="week">Diese Woche</button>
         <button data-r="lastweek">Letzte Woche</button>
         <button data-r="month">Dieser Monat</button>
         <button data-r="custom">Zeitraum…</button>
-        <button data-r="unsent">Noch nicht gesendet</button>
       </div>
       <div class="row hidden" id="customRange">
         <div><label class="f">Von</label><input type="date" id="rFrom"></div>
         <div><label class="f">Bis</label><input type="date" id="rTo"></div>
       </div>
       <p class="muted" id="rInfo"></p>
+      <p id="rHint" class="hidden" style="margin:-4px 0 10px"><button class="btn sec small" id="rHintBtn"></button></p>
+      <p id="undoBar" class="hidden" style="margin:0 0 10px;font-weight:600;color:var(--green)"><span id="undoTxt"></span> <button class="btn sec small" id="undoBtn">Rückgängig</button></p>
       <p class="muted" id="rMailTo" style="margin-top:-6px"></p>
       <pre class="preview" id="rPreview"></pre>
+      <div id="rPhotoHint" class="card hidden" style="background:#eef7f1;border-color:#b9dcc6;margin:10px 0 0;padding:10px 12px;font-size:15px">
+        <b>Fotos mitschicken:</b> 1.&nbsp;„📄 PDF mit Fotos“ tippen und speichern. 2.&nbsp;„Per WhatsApp“ tippen und in WhatsApp über 📎 → <i>Dokument</i> die PDF aus „Downloads“ anhängen.
+      </div>
       <div class="actions">
         <button class="btn" id="rMail">✉️ Per E-Mail</button>
         <a class="btn wa" id="rWa" href="https://wa.me/" target="_blank" rel="noopener">💬 Per WhatsApp</a>
         <button class="btn" id="rShare">📤 Teilen (mit Anhang)</button>
-        <button class="btn sec" id="rPdf">📄 Bericht mit Fotos</button>
+        <button class="btn sec" id="rPdf">📄 PDF mit Fotos</button>
         <button class="btn sec" id="rCsv">📊 Excel (CSV)</button>
         <button class="btn sec" id="rCopy">📋 Text kopieren</button>
         <button class="btn sec" id="rMark">✔︎ Als gesendet markieren</button>
       </div>
-      <p class="muted" style="margin-top:10px">„Per WhatsApp“ öffnet WhatsApp mit fertigem Text (Fotos dort bitte selbst anhängen). „Teilen“ hängt auf dem Handy die Excel-Datei und Fotos direkt an (z.&nbsp;B. an Mail, WhatsApp). „Bericht mit Fotos“ speichert eine Datei mit Fotos und Unterschrift – öffnen und „Drucken → Als PDF speichern“ wählen.</p>
+      <p class="muted" style="margin-top:10px">Nach „Per E-Mail“ oder „Per WhatsApp“ werden die Aufnahmen automatisch als gesendet markiert (rückgängig machbar). „PDF mit Fotos“ speichert den ganzen Bericht samt Fotos als eine PDF-Datei.</p>
     </div>
   </section>
 
@@ -397,20 +402,23 @@ async function renderList(){
 }
 
 /* ================= Bericht ================= */
-let range='today',reportRows=[];
+let range='unsent',reportRows=[],lastMarked=[];
 function rangeBounds(){const t=new Date();t.setHours(0,0,0,0);const d=n=>{const x=new Date(t);x.setDate(x.getDate()+n);return iso(x)};const dow=(t.getDay()+6)%7;
   switch(range){case'today':return[d(0),d(0),'vom '+deDate(d(0))];case'yesterday':return[d(-1),d(-1),'vom '+deDate(d(-1))];
     case'week':return[d(-dow),d(6-dow),`KW ${kw(t)} (${deDate(d(-dow))} – ${deDate(d(6-dow))})`];
     case'lastweek':{const x=new Date(t);x.setDate(x.getDate()-7);return[d(-dow-7),d(-dow-1),`KW ${kw(x)} (${deDate(d(-dow-7))} – ${deDate(d(-dow-1))})`]}
     case'month':{const f=iso(new Date(t.getFullYear(),t.getMonth(),1)),l=iso(new Date(t.getFullYear(),t.getMonth()+1,0));return[f,l,t.toLocaleDateString('de-DE',{month:'long',year:'numeric'})]}
     case'custom':{const f=$('#rFrom').value||d(0),l=$('#rTo').value||d(0);return[f,l,`${deDate(f)} – ${deDate(l)}`]}
-    case'unsent':return[null,null,'(noch nicht gesendete)']}}
+    case'unsent':return[null,null,'– noch nicht gesendet, Stand '+deDate(d(0))]}}
 function kw(d){const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-n);const y=new Date(Date.UTC(x.getUTCFullYear(),0,1));return Math.ceil(((x-y)/864e5+1)/7)}
 async function renderReport(){
   const [f,l,label]=rangeBounds();
   const all=await DB.all();
   reportRows=all.filter(r=>range==='unsent'?!r.sentAt:(r.datum>=f&&r.datum<=l)).sort((a,b)=>a.datum.localeCompare(b.datum)||a.ls.localeCompare(b.ls));
   $('#rInfo').textContent=`${reportRows.length} Schadensaufnahme(n) ${label}`;
+  const unsent=all.filter(r=>!r.sentAt).length;$('#rHint').classList.toggle('hidden',!(range!=='unsent'&&!reportRows.length&&unsent));
+  $('#rHintBtn').textContent=`${unsent} noch nicht gesendete Aufnahme(n) anzeigen`;
+  $('#rPhotoHint').classList.toggle('hidden',!reportRows.some(r=>r.photos.length));
   $('#rMailTo').textContent=settings.mail?`Empfänger: ${settings.mail} – falls sich kein Mailprogramm öffnet: Text kopieren und selbst einfügen.`:'Tipp: E-Mail vom Chef unter ⚙︎ eintragen.';
   $('#rPreview').textContent=reportText(label);
   $('#rPreview')._label=label;
@@ -448,12 +456,34 @@ function waNumber(n){let d=String(n||'').replace(/[^\d+]/g,'');if(d.startsWith('
 function waLink(text){let t=text;if(t.length>3500)t=t.slice(0,3400)+'\n\n[… gekürzt – vollständiger Bericht folgt per E-Mail oder als Datei]';return `https://wa.me/${waNumber(settings.wa)}?text=${encodeURIComponent(t)}`}
 const fname=ext=>`Schadensaufnahmen_${iso(new Date())}.${ext}`;
 const subject=()=>settings.subject.replace('{zeitraum}',$('#rPreview')._label||'');
-async function download(text,name,type){if(dl){try{await dl.save({filename:name,data:text});toast('Datei gespeichert')}catch(e){toast('Download abgebrochen')}return}
+const DLERR={declined:'Speichern abgebrochen',host_unavailable:'Diese Claude-App kann keine Dateien speichern. Bitte die Seite im Browser öffnen.',rate_limited:'Bitte kurz warten und erneut tippen',too_large:'Datei zu groß'};
+async function download(text,name,type){if(dl){try{await dl.save({filename:name,data:text});toast('Datei gespeichert ✔︎');return true}catch(e){toast(DLERR[e?.code]||'Speichern hier nicht möglich');return false}}
   if(inClaude){toast('Download hier nicht möglich');return}
   const blob=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function dataURLtoFile(d,n){const [h,b]=d.split(',');const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],n,{type:h.match(/:(.*?);/)[1]})}
 function needRows(){if(!reportRows.length){toast('Keine Einträge im Zeitraum');return false}return true}
-async function markSent(){const now=new Date().toISOString();for(const r of reportRows){r.sentAt=now;await DB.put(r)}}
+async function markSent(how){const now=new Date().toISOString();lastMarked=reportRows.map(r=>({r,prev:r.sentAt||null}));for(const r of reportRows){r.sentAt=now;await DB.put(r)}
+  $('#undoTxt').textContent=`✔︎ ${lastMarked.length} Aufnahme(n) ${how?how+' ':''}als gesendet markiert.`;$('#undoBar').classList.remove('hidden');renderReport()}
+async function undoSent(){for(const {r,prev} of lastMarked){r.sentAt=prev;await DB.put(r)}lastMarked=[];$('#undoBar').classList.add('hidden');toast('Markierung zurückgenommen');renderReport()}
+/* ---- PDF mit Fotos (jsPDF, wird erst bei Bedarf geladen) ---- */
+function loadJsPDF(){if(window.jspdf)return Promise.resolve(window.jspdf.jsPDF);return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>window.jspdf?res(window.jspdf.jsPDF):rej(new Error('jspdf'));sc.onerror=rej;document.head.append(sc)})}
+const pdfTxt=t=>String(t??'').replace(/→/g,'»').replace(/⚠\uFE0F?\s?/g,'! ').replace(/✔\uFE0E?/g,'').replace(/[^\x00-\xFF–—„“”‚‘’•…€]/g,'');
+async function makePdf(label){const J=await loadJsPDF(),doc=new J({unit:'mm',format:'a4'}),W=210,H=297,M=14;let y=0;
+  const need=h=>{if(y+h>H-M){doc.addPage();y=M+4}};
+  const line=(t,o={})=>{const sz=o.size||10;doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(sz);doc.setTextColor(...(o.c||[28,36,48]));doc.splitTextToSize(pdfTxt(t),W-2*M-(o.ind||0)).forEach(l=>{need(sz*.42);doc.text(l,M+(o.ind||0),y);y+=sz*.42+.6})};
+  doc.setFillColor(36,52,77);doc.rect(0,0,W,26,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(pdfTxt(`${settings.firma} | Schadensaufnahmen`),M,12);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(pdfTxt(`${label} · ${reportRows.length} Aufnahme(n) · erstellt ${new Date().toLocaleString('de-DE')}`),M,20);y=36;
+  for(const r of reportRows){need(30);doc.setDrawColor(200);doc.line(M,y-5,W-M,y-5);
+    line(ident(r),{b:1,size:12});line(`${deDate(r.datum)} · ${r.mitarbeiter}`,{c:[100,110,125]});y+=1;
+    const d=secLines(r);d.forEach(x=>line('• '+x,{ind:2}));if(r.sonstiges)line('• Sonstiges: '+r.sonstiges,{ind:2});if(!d.length&&!r.sonstiges)line('• keine Schäden angekreuzt',{ind:2});
+    line(`Ersatz beauftragt: ${ynTxt(r.ersatzBeauftragt)}${r.auftragDurch?' (durch '+r.auftragDurch+')':''}`,{ind:2});
+    line(`Kunde informiert: ${ynTxt(r.kundeInformiert)} · Kabine nutzbar: ${ynTxt(r.kabineNutzbar)} · Kabine austauschen: ${ynTxt(r.kabineTauschen)}`,{ind:2});y+=2;
+    const cw=(W-2*M-6)/2;let col=0,rowH=0;
+    for(const ph of r.photos){const pr=doc.getImageProperties(ph);let w=cw,h=w*pr.height/pr.width;if(h>80){h=80;w=h*pr.width/pr.height}
+      if(col===0)need(h+3);doc.addImage(ph,'JPEG',M+col*(cw+6),y,w,h);rowH=Math.max(rowH,h);if(++col===2){y+=rowH+4;col=0;rowH=0}}
+    if(col)y+=rowH+4;y+=8}
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(140);doc.text(`Seite ${i} von ${n}`,W-M,H-6,{align:'right'})}
+  return doc.output('blob')}
 function printReport(){
   const label=$('#rPreview')._label;
   const html=`<div class="p-head"><b style="font-size:15pt">${esc(settings.firma)} | Schadensaufnahmen</b><br>${esc(label)} · ${reportRows.length} Einträge</div>`+
@@ -481,19 +511,23 @@ $$('#rangeChips button').forEach(b=>b.onclick=()=>{range=b.dataset.r;$$('#rangeC
 $('#rFrom').onchange=$('#rTo').onchange=renderReport;
 $('#rMail').onclick=async()=>{if(!needRows())return;let body=$('#rPreview').textContent;try{await navigator.clipboard.writeText(body)}catch{}if(body.length>1800){body=body.slice(0,1700)+'\n\n[… gekürzt – vollständiger Text ist in der Zwischenablage, bitte einfügen]'}
   location.href=`mailto:${encodeURIComponent(settings.mail)}?subject=${encodeURIComponent(subject())}&body=${encodeURIComponent(body)}`;
-  setTimeout(async()=>{if(await ask('E-Mail verschickt? Dann als gesendet markieren.')){await markSent();renderReport()}},1500)};
+  markSent('per E-Mail')};
 $('#rShare').onclick=async()=>{if(!needRows())return;
   const files=[new File([csv()],fname('csv'),{type:'text/csv'})];
   reportRows.forEach(r=>r.photos.forEach((p,i)=>files.push(dataURLtoFile(p,`${r.ls?'LS'+r.ls:'Kab'+r.kab}_${r.datum}_${i+1}.jpg`))));
   const data={title:subject(),text:$('#rPreview').textContent,files};
   try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data)}else if(navigator.canShare&&navigator.canShare({files:files.slice(0,1),text:data.text})){await navigator.share({title:data.title,text:data.text,files:files.slice(0,1)})}else{download(csv(),fname('csv'),'text/csv;charset=utf-8');toast('Teilen nicht unterstützt – CSV heruntergeladen');return}
-    if(await ask('Bericht als gesendet markieren?')){await markSent();renderReport()}}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
+    markSent('per Teilen')}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
 $('#rWa').onclick=e=>{if(!reportRows.length){e.preventDefault();toast('Keine Einträge im Zeitraum');return}
-  setTimeout(async()=>{if(await ask('Per WhatsApp verschickt? Dann als gesendet markieren.')){await markSent();renderReport()}},1500)};
+  setTimeout(()=>markSent('per WhatsApp'),300)};
 $('#rCsv').onclick=()=>{if(needRows())download(csv(),fname('csv'),'text/csv;charset=utf-8')};
-$('#rPdf').onclick=()=>{if(needRows())printReport()};
+$('#rPdf').onclick=async()=>{if(!needRows())return;const b=$('#rPdf'),t=b.textContent;b.disabled=true;b.textContent='PDF wird erstellt…';
+  try{const blob=await makePdf($('#rPreview')._label);await download(blob,fname('pdf'),'application/pdf')}catch(e){console.error(e);toast('PDF nicht möglich – Bericht als HTML-Datei');printReport()}
+  finally{b.disabled=false;b.textContent=t}};
 $('#rCopy').onclick=async()=>{await navigator.clipboard.writeText($('#rPreview').textContent);toast('Text kopiert')};
-$('#rMark').onclick=async()=>{if(!needRows())return;await markSent();toast('Als gesendet markiert');renderReport()};
+$('#rMark').onclick=async()=>{if(!needRows())return;await markSent()};
+$('#undoBtn').onclick=undoSent;
+$('#rHintBtn').onclick=()=>$('#rangeChips [data-r=unsent]').click();
 $('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.wa=$('#sWa').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id)$('#mitarbeiter').value=settings.name;toast('Einstellungen gespeichert')};
 $('#bExport').onclick=async()=>download(JSON.stringify({settings,reports:await DB.all()}),fname('json').replace('Schadensaufnahmen','Backup_Schadensaufnahmen'),'application/json');
 $('#bImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());for(const r of j.reports||[])await DB.put(migrate(r));toast(`${(j.reports||[]).length} Einträge importiert`);refreshCount()}catch{toast('Datei ungültig')}};
