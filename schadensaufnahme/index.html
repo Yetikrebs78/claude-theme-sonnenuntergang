@@ -85,6 +85,8 @@
   input.err{border-color:var(--red)!important;background:#fdf1f0}
   .req{color:var(--red)}
   .seg.err{outline:2px solid var(--red);outline-offset:3px}
+  a.btn{text-decoration:none;text-align:center}
+  .btn.wa{background:#1f8f4e;color:#fff}
   .hidden{display:none!important}
   #printArea{display:none}
   @media print{
@@ -193,13 +195,14 @@
       <pre class="preview" id="rPreview"></pre>
       <div class="actions">
         <button class="btn" id="rMail">✉️ Per E-Mail</button>
+        <a class="btn wa" id="rWa" href="https://wa.me/" target="_blank" rel="noopener">💬 Per WhatsApp</a>
         <button class="btn" id="rShare">📤 Teilen (mit Anhang)</button>
         <button class="btn sec" id="rPdf">📄 Bericht mit Fotos</button>
         <button class="btn sec" id="rCsv">📊 Excel (CSV)</button>
         <button class="btn sec" id="rCopy">📋 Text kopieren</button>
         <button class="btn sec" id="rMark">✔︎ Als gesendet markieren</button>
       </div>
-      <p class="muted" style="margin-top:10px">Tipp: „Teilen“ hängt auf dem Handy die Excel-Datei und Fotos direkt an (z.&nbsp;B. an Mail, WhatsApp). „Bericht mit Fotos“ speichert eine Datei mit Fotos und Unterschrift – öffnen und „Drucken → Als PDF speichern“ wählen.</p>
+      <p class="muted" style="margin-top:10px">„Per WhatsApp“ öffnet WhatsApp mit fertigem Text (Fotos dort bitte selbst anhängen). „Teilen“ hängt auf dem Handy die Excel-Datei und Fotos direkt an (z.&nbsp;B. an Mail, WhatsApp). „Bericht mit Fotos“ speichert eine Datei mit Fotos und Unterschrift – öffnen und „Drucken → Als PDF speichern“ wählen.</p>
     </div>
   </section>
 
@@ -210,6 +213,8 @@
       <label class="f">Firma (Kopfzeile)</label><input type="text" id="sFirma">
       <label class="f">Mitarbeiter (wird im Formular vorausgefüllt)</label><input type="text" id="sName">
       <label class="f">E-Mail Chef</label><input type="email" id="sMail" placeholder="chef@firma.de">
+      <label class="f">WhatsApp-Nummer Chef</label><input type="tel" id="sWa" placeholder="z. B. 0171 1234567">
+      <div class="hint">Leer lassen, dann wählen Sie den Empfänger in WhatsApp selbst (auch Gruppen).</div>
       <label class="f">Betreff-Vorlage</label><input type="text" id="sSubject">
       <button class="btn" style="margin-top:12px" id="sSave">Speichern</button>
     </div>
@@ -273,7 +278,7 @@ const DB = {
   put(o){return new Promise((res,rej)=>{const r=this.tx('readwrite').put(o);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})},
   del(id){return new Promise(res=>{const r=this.tx('readwrite').delete(id);r.onsuccess=()=>res()})},
 };
-const settings = Object.assign({firma:'WIETO',name:'',mail:'',subject:'Schadensaufnahmen {zeitraum}'}, (()=>{try{return JSON.parse(localStorage.getItem('sa_settings')||'{}')}catch{return{}}})());
+const settings = Object.assign({firma:'WIETO',name:'',mail:'',wa:'',subject:'Schadensaufnahmen {zeitraum}'}, (()=>{try{return JSON.parse(localStorage.getItem('sa_settings')||'{}')}catch{return{}}})());
 ['stampSig','stampOwner','stampAuto'].forEach(k=>{if(k in settings){delete settings[k];try{localStorage.setItem('sa_settings',JSON.stringify(settings))}catch{}}});
 const saveSettings=()=>{try{localStorage.setItem('sa_settings',JSON.stringify(settings))}catch{}};
 
@@ -409,6 +414,7 @@ async function renderReport(){
   $('#rMailTo').textContent=settings.mail?`Empfänger: ${settings.mail} – falls sich kein Mailprogramm öffnet: Text kopieren und selbst einfügen.`:'Tipp: E-Mail vom Chef unter ⚙︎ eintragen.';
   $('#rPreview').textContent=reportText(label);
   $('#rPreview')._label=label;
+  $('#rWa').href=waLink(reportRows.length?reportText(label).replace(/^(.+)/,'*$1*'):'');
 }
 function reportText(label){
   if(!reportRows.length)return'Keine Einträge im gewählten Zeitraum.';
@@ -437,6 +443,9 @@ function csv(){
   const rows=reportRows.map(r=>[r.ls,r.kab,deDate(r.datum),r.mitarbeiter,...SECTIONS.flatMap(s=>s.items.map((_,i)=>(r.checks[s.id]||[]).includes(i)?'X':'')),...SECTIONS.map(s=>(r.checks[s.id]||[]).length?fixTxt(r.fix?.[s.id],s):''),ynTxt(r.ersatzBeauftragt),r.auftragDurch,ynTxt(r.schlossErsetzt),r.sonstiges,r.fotosErstellt?'Ja':'Nein',r.photos.length,ynTxt(r.kundeInformiert),ynTxt(r.kabineNutzbar),ynTxt(r.kabineTauschen)]);
   return '\uFEFF'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
 }
+/* WhatsApp: Nummer ins internationale Format (0171… -> 49171…), Text per wa.me übergeben */
+function waNumber(n){let d=String(n||'').replace(/[^\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='49'+d.slice(1);return d.replace(/\D/g,'')}
+function waLink(text){let t=text;if(t.length>3500)t=t.slice(0,3400)+'\n\n[… gekürzt – vollständiger Bericht folgt per E-Mail oder als Datei]';return `https://wa.me/${waNumber(settings.wa)}?text=${encodeURIComponent(t)}`}
 const fname=ext=>`Schadensaufnahmen_${iso(new Date())}.${ext}`;
 const subject=()=>settings.subject.replace('{zeitraum}',$('#rPreview')._label||'');
 async function download(text,name,type){if(dl){try{await dl.save({filename:name,data:text});toast('Datei gespeichert')}catch(e){toast('Download abgebrochen')}return}
@@ -462,7 +471,7 @@ function printReport(){
 /* ================= Navigation & Events ================= */
 function show(v){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));['form','list','report','settings'].forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $('#formBar').classList.toggle('hidden',v!=='form');window.scrollTo(0,0);
-  if(v==='list')renderList();if(v==='report')renderReport();if(v==='settings'){$('#sFirma').value=settings.firma;$('#sName').value=settings.name;$('#sMail').value=settings.mail;$('#sSubject').value=settings.subject}
+  if(v==='list')renderList();if(v==='report')renderReport();if(v==='settings'){$('#sFirma').value=settings.firma;$('#sName').value=settings.name;$('#sMail').value=settings.mail;$('#sWa').value=settings.wa||'';$('#sSubject').value=settings.subject}
   if(v==='form'){if(!cur.id&&!$('#mitarbeiter').value)$('#mitarbeiter').value=settings.name;}}
 $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
 $('#btnSave').onclick=save;
@@ -479,11 +488,13 @@ $('#rShare').onclick=async()=>{if(!needRows())return;
   const data={title:subject(),text:$('#rPreview').textContent,files};
   try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data)}else if(navigator.canShare&&navigator.canShare({files:files.slice(0,1),text:data.text})){await navigator.share({title:data.title,text:data.text,files:files.slice(0,1)})}else{download(csv(),fname('csv'),'text/csv;charset=utf-8');toast('Teilen nicht unterstützt – CSV heruntergeladen');return}
     if(await ask('Bericht als gesendet markieren?')){await markSent();renderReport()}}catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen')}};
+$('#rWa').onclick=e=>{if(!reportRows.length){e.preventDefault();toast('Keine Einträge im Zeitraum');return}
+  setTimeout(async()=>{if(await ask('Per WhatsApp verschickt? Dann als gesendet markieren.')){await markSent();renderReport()}},1500)};
 $('#rCsv').onclick=()=>{if(needRows())download(csv(),fname('csv'),'text/csv;charset=utf-8')};
 $('#rPdf').onclick=()=>{if(needRows())printReport()};
 $('#rCopy').onclick=async()=>{await navigator.clipboard.writeText($('#rPreview').textContent);toast('Text kopiert')};
 $('#rMark').onclick=async()=>{if(!needRows())return;await markSent();toast('Als gesendet markiert');renderReport()};
-$('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id)$('#mitarbeiter').value=settings.name;toast('Einstellungen gespeichert')};
+$('#sSave').onclick=()=>{settings.firma=$('#sFirma').value.trim()||'WIETO';settings.name=$('#sName').value.trim();settings.mail=$('#sMail').value.trim();settings.wa=$('#sWa').value.trim();settings.subject=$('#sSubject').value||'Schadensaufnahmen {zeitraum}';saveSettings();$('#hdrFirma').textContent=settings.firma;if(!cur.id)$('#mitarbeiter').value=settings.name;toast('Einstellungen gespeichert')};
 $('#bExport').onclick=async()=>download(JSON.stringify({settings,reports:await DB.all()}),fname('json').replace('Schadensaufnahmen','Backup_Schadensaufnahmen'),'application/json');
 $('#bImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());for(const r of j.reports||[])await DB.put(migrate(r));toast(`${(j.reports||[]).length} Einträge importiert`);refreshCount()}catch{toast('Datei ungültig')}};
 
